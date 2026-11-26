@@ -252,7 +252,8 @@ export class CommandMap {
     return image.complete && image.naturalWidth > 0 ? image : undefined;
   }
   private spriteFor(unit: NonNullable<GameState["operation"]>["units"][number]) {
-    return this.sprite(visualForUnit(this.state!.campaignId, unit).sprite);
+    const visual = visualForUnit(this.state!.campaignId, unit);
+    return visual.sprite ? this.sprite(visual.sprite) : undefined;
   }
   private boundPan() {
     const d = this.state?.operation?.definition;
@@ -307,11 +308,11 @@ export class CommandMap {
     c.save();
     c.translate(g.x, g.y);
     const colors: Record<Terrain, string> = {
-      field: air ? "#8d9273" : "#c3c2a8",
-      forest: air ? "#566a4d" : "#84927c",
+      field: air ? "#8d9273" : "#c7c9b1",
+      forest: naval ? "#5f7654" : air ? "#566a4d" : "#7c8d77",
       road: "#b4a58a",
       village: "#b2ad97",
-      water: naval ? "#284c55" : "#819ba0",
+      water: naval ? "#1f4a59" : "#819ba0",
       runway: "#555e58",
       rubble: "#8b8571",
     };
@@ -327,6 +328,16 @@ export class CommandMap {
         if (granular) {
           c.fillStyle = n % 2 ? "#ffffff09" : "#00000008";
           c.fillRect(x * t, y * t, t, t);
+        }
+        if (naval && terrain !== "water" && granular) {
+          // Islands receive a sand shelf and vegetation so the sea reads as a theatre, not a grid.
+          c.fillStyle = terrain === "village" ? "#baaa7b" : "#cfbf8b";
+          c.fillRect((x + .04) * t, (y + .04) * t, t * .92, t * .92);
+          if (terrain === "forest") {
+            c.fillStyle = n % 2 ? "#466449" : "#5d7a55";
+            c.beginPath(); c.arc((x + .35) * t, (y + .42) * t, t * .25, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc((x + .67) * t, (y + .64) * t, t * .2, 0, Math.PI * 2); c.fill();
+          }
         }
         if (terrain === "road") {
           const links: Array<[number, number]> = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -385,18 +396,16 @@ export class CommandMap {
           c.lineTo((x + 0.8) * t, (y + 0.6) * t);
           c.stroke();
         }
-        if (terrain === "water" && naval && granular && n % 4 === 0) {
-          c.strokeStyle = "#496970";
-          c.lineWidth = 0.8;
-          c.beginPath();
-          c.moveTo((x + 0.1) * t, (y + 0.5) * t);
-          c.quadraticCurveTo(
-            (x + 0.5) * t,
-            (y + 0.3) * t,
-            (x + 0.9) * t,
-            (y + 0.5) * t,
-          );
-          c.stroke();
+        if (terrain === "water" && naval && granular && n % 3 === 0) {
+          c.strokeStyle = n % 2 ? "#75a5aa75" : "#0c29345e";
+          c.lineWidth = Math.max(.7, t * .06);
+          for (let wave = 0; wave < 2; wave++) {
+            const waveY = (y + .28 + wave * .35) * t;
+            c.beginPath(); c.moveTo((x + .08) * t, waveY);
+            c.quadraticCurveTo((x + .42) * t, waveY - t * .12, (x + .58) * t, waveY);
+            c.quadraticCurveTo((x + .78) * t, waveY + t * .1, (x + .95) * t, waveY - t * .03);
+            c.stroke();
+          }
         }
         if (terrain === "runway" && granular && y % 2 === 0 && x % 4 < 2) {
           c.fillStyle = "#c0bc9a";
@@ -505,10 +514,21 @@ export class CommandMap {
       c.fillStyle=naval?'#a4bcb635':'#423e3290';c.beginPath();c.ellipse(px,py,t*.65,t*.35,-.3,0,Math.PI*2);c.fill();
       c.strokeStyle='#393a32';c.lineWidth=1;for(let i=0;i<4;i++){c.beginPath();c.moveTo(px+(i-2)*t*.2,py);c.lineTo(px+(i-2)*t*.3,py+t*.4);c.stroke();}
     }
-    if(air){const aircraftSprite=this.sprite("aircraft");for(let i=0;i<Math.min(6,o.systems.aircraft ?? 0);i++)drawAircraft(c,(15+i*3)*t,8*t,t*.85,aircraftSprite);}
+    if(air){
+      const aircraftSprite=this.sprite("aircraft"), ready=Math.min(6,o.systems.aircraft ?? 0);
+      for(let i=0;i<ready;i++) drawAircraft(c,(20+(i%2)*4)*t,(8+Math.floor(i/2)*5)*t,t*1.18,aircraftSprite);
+      if(ready){c.fillStyle='#182821e8';c.fillRect(18*t,5.1*t,9.5*t,1.2*t);c.fillStyle='#f0d28b';c.font=`${Math.max(8,t*.65)}px monospace`;c.textAlign='center';c.fillText(`ALA PRONTA · ${ready}`,22.75*t,5.9*t);}
+    }
     const hour=new Date(new Date(d.start).getTime()+(s.currentTurn-1)*d.minutes*60000).getUTCHours();
     if(hour>=19||hour<6){c.fillStyle='rgba(12,26,48,.17)';c.fillRect(0,0,d.columns*t,d.rows*t);}
     const enemies = observedEnemies(s);
+    if (naval) {
+      for (const enemy of enemies) {
+        const ex = (enemy.x + .5) * t, ey = (enemy.y + .5) * t;
+        c.strokeStyle = "#d8877066"; c.lineWidth = Math.max(1, t * .08); c.setLineDash([3, 4]);
+        c.beginPath(); c.arc(ex, ey, t * 2.8, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+      }
+    }
     for (const u of [...enemies, ...o.units.filter((u) => u.strength > 0)]) {
       const moving = this.event?.kind === "move" && this.event.unitId === u.id ? pointOnRoute(this.event.path ?? [], this.progress) : undefined;
       const hostile = enemies.includes(u),
@@ -516,12 +536,12 @@ export class CommandMap {
         x = ((moving?.x ?? u.x) + 0.5) * t,
         y = ((moving?.y ?? u.y) + 0.5) * t,
         w = Math.max(20, t * 1.75),
-        h = w * 0.65;
-      drawFormation(c,x,y,w*.7,naval,hostile,active,Boolean(moving),this.reducedMotion?0:this.progress,u.role,hostile ? undefined : this.spriteFor(u));
+        h = naval ? w * 1.25 : w * 0.65;
+      drawFormation(c,x,y,naval ? w : w*.7,naval,hostile,active,Boolean(moving),this.reducedMotion?0:this.progress,u.role,hostile ? undefined : this.spriteFor(u));
       c.font = "bold 10px monospace";
       c.textAlign = "center";
       const label = hostile
-        ? "CONTATO"
+        ? `${u.name.toUpperCase()} · ${u.strength}`
         : active || detailed
           ? `${u.name.toUpperCase()} · ${u.strength}`
           : `${u.name.slice(0, 1).toUpperCase()} · ${u.strength}`;

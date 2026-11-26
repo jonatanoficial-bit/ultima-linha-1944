@@ -523,7 +523,8 @@ export const tickOperation = (state: GameState, events: TurnEvent[] = []): GameS
         Math.hypot(a.x - enemy.x, a.y - enemy.y) -
         Math.hypot(b.x - enemy.x, b.y - enemy.y),
     )[0];
-    if (target && s.currentTurn >= 3) {
+    const engagementTurn = s.campaignId === "navy" ? 1 : 3;
+    if (target && s.currentTurn >= engagementTurn) {
       const distance = Math.hypot(target.x - enemy.x, target.y - enemy.y);
       if (distance <= 5) {
         const sourceVisible = observedEnemies(s).some(e => e.id === enemy.id);
@@ -568,7 +569,7 @@ export const tickOperation = (state: GameState, events: TurnEvent[] = []): GameS
         events.push({ kind: "contact", text: contactText, unitId: target.id, position: { x: target.x, y: target.y }, source: sourceVisible ? { x: enemy.x, y: enemy.y } : undefined, strength: target.strength, incomingFire, returningFire: spend > 0 });
       } else enemy.target = { x: target.x, y: target.y };
     }
-    if (s.currentTurn >= 3) {
+    if (s.currentTurn >= engagementTurn) {
       const targetPoint = enemy.target ?? d.objective;
       const p = pathTo(d, enemy, targetPoint, s.campaignId === "navy");
       const step = p[Math.min(p.length, 2) - 1];

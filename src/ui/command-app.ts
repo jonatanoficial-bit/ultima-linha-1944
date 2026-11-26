@@ -34,6 +34,7 @@ import { advanceNarrative, newNarrative, readingTime, type NarrativeAction } fro
 import { cinematicFor, cinematicUrl, CINEMATICS, narrativePlan, narrativeQuestion } from "../content/cinematics";
 import { CinematicStage } from "./cinematic-stage";
 import { GameAudio } from "./game-audio";
+import { requestInstall, subscribeInstallAvailability } from "../pwa";
 import { AUDIO_ASSETS } from "../content/audio-assets";
 import { researchBriefFor } from "../content/research-briefs";
 import {
@@ -57,7 +58,7 @@ import {
   type MapCommandFlow,
   type MapCommandStage,
 } from "./map-command-flow";
-import { unitCardAssetUrl, visualForUnit } from "../content/unit-visuals";
+import { formationGlyph, unitCardAssetUrl, visualForUnit } from "../content/unit-visuals";
 import { topDownSpriteUrl } from "../content/unit-visuals";
 import { aircraftInventory } from "../content/operational-inventory";
 import { supportById, supportsForBranch } from "../content/supports";
@@ -95,6 +96,12 @@ const gameAudio = new GameAudio();
 let director: TurnDirector | undefined;
 let lastPlayback: { before: GameState; events: TurnEvent[] } | undefined;
 let playbackCue = -1;
+let installAvailable = false;
+subscribeInstallAvailability((available) => {
+  if (installAvailable === available) return;
+  installAvailable = available;
+  if (screen === "menu") render();
+});
 applyPresentationPreferences();
 const clearStoryTimer = () => { window.clearTimeout(storyTimer); storyTimer = undefined; };
 function scheduleStory() {
@@ -515,12 +522,12 @@ function render() {
     `url("${new URL(assetUrl(mission.visuals.backdrop), document.baseURI).href}")`,
   );
   if (screen === "menu") {
-    app.innerHTML = `<main class="title-screen"><div class="brandline">VALE GAMES <span>DRAMA TÁTICO · 1944</span></div><section class="title-content"><p class="eyebrow">QUANDO O COMANDO CAI, A RESPONSABILIDADE FICA.</p><h1>ÚLTIMA<br>LINHA<span>1944</span></h1><nav class="branch-picker" aria-label="Carreira">${missions.map((m) => btn("branch", branchName[m.campaignId], m.id === mission.id ? "active" : "", `data-id="${m.id}" aria-pressed="${m.id === mission.id}"`)).join("")}</nav><p class="campaign-title">${mission.operation!.title}</p><p class="campaign-summary">${esc(mission.operationalGoal)}</p><div class="title-actions">${hasSave() ? btn("continue", "Continuar carreira", "primary") : ""}${hasSave("single") ? btn("continue-single", "Retomar missão avulsa") : ""}${btn("new", hasSave() ? "Nova carreira" : "Assumir o comando", hasSave() ? "" : "primary")}${btn("single", "Missão avulsa · sem progresso")}${btn("dossier", "Dossiê de carreira")}${btn("quartermaster", "Apoio do QG")}${btn("archive", "Arquivo de guerra")}${btn("guide", "Como comandar")}${btn("settings", "Acessibilidade")}</div></section><aside class="mission-stamp"><span class="eyebrow">ORDENS SELADAS · ${mission.id.split("_")[0].toUpperCase()}</span><strong>${esc(mission.operation!.commander)}</strong><span>${esc(mission.operation!.rank)}</span><p>${esc(mission.subtitle)}</p>${activeSupportFor() ? `<p class="assigned-support">QG designado · ${esc(activeSupportFor()!.title)}</p>` : ""}</aside><footer class="title-footer"><span>Campanhas locais · 5 registros manuais por frente</span><span>EDIÇÃO 0.13 / PESQUISA E ACESSIBILIDADE</span></footer>${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}</main>`;
+    app.innerHTML = `<main class="title-screen"><div class="brandline">VALE GAMES <span>DRAMA TÁTICO · 1944</span></div><section class="title-content"><p class="eyebrow">QUANDO O COMANDO CAI, A RESPONSABILIDADE FICA.</p><h1>ÚLTIMA<br>LINHA<span>1944</span></h1><nav class="branch-picker" aria-label="Carreira">${missions.map((m) => btn("branch", branchName[m.campaignId], m.id === mission.id ? "active" : "", `data-id="${m.id}" aria-pressed="${m.id === mission.id}"`)).join("")}</nav><p class="campaign-title">${mission.operation!.title}</p><p class="campaign-summary">${esc(mission.operationalGoal)}</p><div class="title-actions">${hasSave() ? btn("continue", "Continuar carreira", "primary") : ""}${hasSave("single") ? btn("continue-single", "Retomar missão avulsa") : ""}${btn("new", hasSave() ? "Nova carreira" : "Assumir o comando", hasSave() ? "" : "primary")}${btn("single", "Missão avulsa · sem progresso")}${btn("dossier", "Dossiê de carreira")}${btn("quartermaster", "Apoio do QG")}${btn("archive", "Arquivo de guerra")}${btn("guide", "Como comandar")}${btn("settings", "Acessibilidade")}</div></section><aside class="mission-stamp"><span class="eyebrow">ORDENS SELADAS · ${mission.id.split("_")[0].toUpperCase()}</span><strong>${esc(mission.operation!.commander)}</strong><span>${esc(mission.operation!.rank)}</span><p>${esc(mission.subtitle)}</p>${activeSupportFor() ? `<p class="assigned-support">QG designado · ${esc(activeSupportFor()!.title)}</p>` : ""}</aside><footer class="title-footer"><span>Campanhas locais · 5 registros manuais por frente</span><span>EDIÇÃO 0.14 / INSTALAÇÃO E CARTA TÁTICA</span></footer>${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}</main>`;
     app
       .querySelector(".title-actions")!
       .insertAdjacentHTML(
         "beforeend",
-        btn("import", "Carregar arquivo") + btn("sound", sound ? "♪ Ambiente ligado" : "♪ Ativar ambiente", "quiet", `aria-pressed="${sound}"`) +
+        (installAvailable ? btn("install", "Instalar jogo", "primary") : "") + btn("install-help", "Instalar no celular") + btn("import", "Carregar arquivo") + btn("sound", sound ? "♪ Ambiente ligado" : "♪ Ativar ambiente", "quiet", `aria-pressed="${sound}"`) +
           (legacySave()
             ? btn("export-legacy", "Exportar registro da edição anterior")
             : ""),
@@ -538,8 +545,8 @@ function render() {
     clearMapFlow();
   }
   app.innerHTML = `<header class="command-bar"><div class="operation-name"><span class="eyebrow">${branchName[s.campaignId]} / ${s.phase === "ended" ? "ENCERRADA" : "EM OPERAÇÃO"} · T${Math.min(s.currentTurn,s.maxTurns)}</span><strong>${d.title}</strong></div><div class="clock"><strong>${dateLabel()}</strong><span>TURNO ${Math.min(s.currentTurn, s.maxTurns)} / ${s.maxTurns} · ${d.weather}</span><small class="run-mode ${s.runMode}">${s.runMode === "career" ? "◆ CARREIRA · Dossiê ativo" : "◇ MISSÃO AVULSA · Sem progresso"}</small></div><div class="bar-actions">${btn("sound", sound ? "♪ Som ligado" : "♪ Som desligado", "quiet", `aria-pressed="${sound}"`)}${btn("fullscreen", "⛶", "icon", 'aria-label="Alternar tela cheia"')}${btn("pause", "II", "icon", 'aria-label="Pausar e abrir menu"')}</div></header>
-  <main class="command-layout"><aside class="roster"><div class="section-label">SEU COMANDO</div><p class="commander-name">${esc(d.commander)}<small>${esc(d.rank)}</small></p><div class="formation-list">${o.units.map((u) => btn("unit", `<span class="unit-symbol">${s.campaignId === "navy" ? "≋" : "⊠"}</span><span><strong>${esc(u.name)}</strong><small>${u.strength} capazes · ${u.x},${u.y}</small><small>${orderLabels[u.order]}${u.target ? ` → ${u.target.x},${u.target.y}` : ""}</small></span>`, u.id === selected ? "formation active" : "formation", `data-id="${u.id}" aria-pressed="${u.id === selected}"`)).join("")}</div><div class="roster-bottom"><span class="eyebrow">OBJETIVO</span><p>${esc(mission.operationalGoal)}</p><span class="coords">REFERÊNCIA ${d.objective.x} / ${d.objective.y}</span></div></aside>
-  <section class="map-column" aria-label="Teatro de operações"><div class="map-toolbar"><span>◈ CARTA TÁTICA <small>${observedEnemies(s).length} contatos observados</small></span><div>${btn("zoom-out", "−", "icon", 'aria-label="Reduzir mapa"')}${btn("zoom-in", "+", "icon", 'aria-label="Ampliar mapa"')}${btn("overview", "⌖", "icon", 'aria-label="Visão geral da operação"')}${btn("focus-unit", "◎", "icon", 'aria-label="Centralizar na formação selecionada"')}${btn("history", "Arquivo", "quiet")}${btn("field-focus", fieldFocus ? "HUD" : "Foco", "quiet focus-toggle", `aria-pressed="${fieldFocus}" aria-label="Alternar foco no mapa"`)}${btn("drawer", drawerOpen ? "Fechar ordens" : "Posto", "quiet drawer-controls", `aria-expanded="${drawerOpen}"`)}</div></div>${missionBoard(true)}${supportReceipt()}<div id="tactical-map" class="tactical-map"></div>${commandDeck(unit)}<div class="map-caption"><span>◈ MARCADOR DE LOCAL · <b>◇ OBJETIVO</b> · SOMBRA: SEM OBSERVAÇÃO</span><span>ARRASTE · PINÇA PARA AMPLIAR</span></div>${event ? `<button class="incoming-banner" data-action="incoming"><span class="signal-dot"></span><span><strong>Comunicação aguardando resposta</strong><small>${esc(event.from)} — ${esc(event.title)}</small></span><b>ATENDER →</b></button>` : ""}<div class="field-notice" role="status">${esc(notice || "Aguardando suas ordens.")}</div></section>
+  <main class="command-layout"><aside class="roster"><div class="section-label">SEU COMANDO</div><p class="commander-name">${esc(d.commander)}<small>${esc(d.rank)}</small></p><div class="formation-list">${o.units.map((u) => btn("unit", `<span class="unit-symbol ${visualForUnit(s.campaignId,u).glyph}">${formationGlyph(s.campaignId,u)}</span><span><strong>${esc(u.name)}</strong><small>${esc(u.role)} · ${u.strength} capazes · ${u.x},${u.y}</small><small>${orderLabels[u.order]}${u.target ? ` → ${u.target.x},${u.target.y}` : ""}</small></span>`, u.id === selected ? "formation active" : "formation", `data-id="${u.id}" aria-pressed="${u.id === selected}"`)).join("")}</div><div class="roster-bottom"><span class="eyebrow">OBJETIVO</span><p>${esc(mission.operationalGoal)}</p><span class="coords">REFERÊNCIA ${d.objective.x} / ${d.objective.y}</span></div></aside>
+  <section class="map-column" aria-label="Teatro de operações"><div class="map-toolbar"><span>◈ CARTA TÁTICA <small>${observedEnemies(s).length} contatos observados${s.campaignId === "navy" ? " · ameaças de superfície" : ""}</small></span><div>${btn("zoom-out", "−", "icon", 'aria-label="Reduzir mapa"')}${btn("zoom-in", "+", "icon", 'aria-label="Ampliar mapa"')}${btn("overview", "⌖", "icon", 'aria-label="Visão geral da operação"')}${btn("focus-unit", "◎", "icon", 'aria-label="Centralizar na formação selecionada"')}${btn("history", "Arquivo", "quiet")}${btn("field-focus", fieldFocus ? "HUD" : "Foco", "quiet focus-toggle", `aria-pressed="${fieldFocus}" aria-label="Alternar foco no mapa"`)}${btn("drawer", drawerOpen ? "Fechar ordens" : "Posto", "quiet drawer-controls", `aria-expanded="${drawerOpen}"`)}</div></div>${missionBoard(true)}${supportReceipt()}<div id="tactical-map" class="tactical-map"></div>${commandDeck(unit)}<div class="map-caption"><span>♟ INFANTARIA · ▰ BLINDADO · ✦ ARTILHARIA · ⚓ NAVIO · <b>◇ OBJETIVO</b></span><span>ARRASTE · PINÇA PARA AMPLIAR</span></div>${event ? `<button class="incoming-banner" data-action="incoming"><span class="signal-dot"></span><span><strong>Comunicação aguardando resposta</strong><small>${esc(event.from)} — ${esc(event.title)}</small></span><b>ATENDER →</b></button>` : ""}<div class="field-notice" role="status">${esc(notice || "Aguardando suas ordens.")}</div></section>
   <aside class="orders-panel"><div class="drawer-heading"><span>POSTO DE COMANDO</span>${btn("drawer", "×", "quiet", 'aria-label="Fechar painel de comando"')}</div><nav class="panel-tabs" aria-label="Painéis de comando">${[
     ["mission", "Missão"],
     ["orders", "Ordens"],
@@ -741,6 +748,14 @@ function guide() {
     `<ol class="report-list"><li>Atenda a comunicação prioritária e examine as consequências antes de responder.</li><li>Selecione uma formação à esquerda. Marque um destino no mapa ou pelas coordenadas do painel.</li><li>Distribua até três pontos de comando entre ordens, trabalhos, cuidados e chamadas.</li><li>Resolva o turno para executar deslocamentos, contatos e tarefas. Leia o relatório e decida novamente.</li></ol><p>A rota dourada é uma previsão. Bosques atrasam o movimento; terreno e cobertura afetam contatos. Inimigos fora da observação não aparecem. A partida nunca avança sozinha.</p><p><kbd>Esc</kbd> pausa · <kbd>R</kbd> rádio · <kbd>O</kbd> ordens · <kbd>J</kbd> diário · <kbd>Enter</kbd> abre a confirmação do próximo turno. <kbd>F</kbd> amplia o campo; <kbd>1–5</kbd> selecionam formações. No mapa, use as setas para marcar um destino.</p>`,
   );
 }
+function installHelp() {
+  modal(
+    "Instalar Última Linha — 1944",
+    `<p class="quartermaster-lead">O jogo funciona como aplicativo instalável e mantém os arquivos já abertos para uso offline. A partida continua sendo salva apenas neste dispositivo.</p><div class="install-steps"><article><span>ANDROID · CHROME/EDGE</span><strong>Abra o menu do navegador</strong><p>Escolha <em>Instalar app</em> ou <em>Adicionar à tela inicial</em>. Quando o navegador disponibilizar o pedido direto, o botão “Instalar jogo” aparecerá no menu principal.</p></article><article><span>IPHONE/IPAD · SAFARI</span><strong>Use Compartilhar</strong><p>Toque em <em>Compartilhar</em>, depois em <em>Adicionar à Tela de Início</em>. Abra pelo novo ícone para usar sem a barra do navegador.</p></article></div><p class="micro">Após a primeira abertura completa, imagens e dados carregados ficam disponíveis mesmo sem conexão. Atualizações chegam na próxima abertura online.</p>`,
+    btn("close", "Entendido", "primary"),
+    "install-help",
+  );
+}
 function settings() {
   modal(
     "Acessibilidade e apresentação",
@@ -906,6 +921,17 @@ app.addEventListener("click", async (e) => {
   }
   if (action === "dossier") {
     dossier();
+    return;
+  }
+  if (action === "install-help") {
+    installHelp();
+    return;
+  }
+  if (action === "install") {
+    const outcome = await requestInstall();
+    if (outcome === "unavailable") { installHelp(); return; }
+    notice = outcome === "accepted" ? "Instalação confirmada pelo navegador." : "Instalação não confirmada. Você pode tentar novamente pelo menu do navegador.";
+    render();
     return;
   }
   if (action === "research") {
@@ -1378,7 +1404,7 @@ document.addEventListener("keydown", (e) => {
     fieldFocus = !fieldFocus;
     drawerOpen = false;
     render();
-  } else if (/^[1-5]$/.test(e.key)) {
+  } else if (/^[1-9]$/.test(e.key)) {
     const unit = game?.operation?.units[Number(e.key) - 1];
     if (unit) {
       stationView = false;

@@ -151,6 +151,19 @@ describe("persistent operations", () => {
     s.operation!.enemies[0].strength = 0;
     expect(tickOperation(s).operation!.enemies[0].strength).toBe(0);
   });
+  it("opens the naval operation with a visible hostile surface contact", () => {
+    const s = ready("navy");
+    expect(s.operation!.enemies).toHaveLength(3);
+    expect(observedEnemies(s).map((enemy) => enemy.id)).toContain("e1");
+    expect(s.operation!.enemies.find((enemy) => enemy.id === "e1")?.role).toMatch(/hostil/i);
+  });
+  it("lets the nearby hostile naval contact engage from the first resolved period", () => {
+    const s = ready("navy");
+    const after = tickOperation(s);
+    expect(after.operation!.enemies.find((enemy) => enemy.id === "e1")?.ammunition).toBeLessThan(
+      s.operation!.enemies.find((enemy) => enemy.id === "e1")!.ammunition!,
+    );
+  });
   it("preserves total people and formation counts after triage and contact", () => {
     let s = ready("army");
     s = command(s, { type: "ACT", actionId: "triage" });

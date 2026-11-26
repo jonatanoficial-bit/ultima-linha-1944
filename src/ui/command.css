@@ -512,7 +512,13 @@ a {
 .unit-symbol {
   font-size: 26px;
   color: #d3c693;
+  width: 28px;
+  text-align: center;
 }
+.unit-symbol.armor { color: #d8bd75; }
+.unit-symbol.artillery { color: #d7a883; }
+.unit-symbol.recon { color: #9ebead; }
+.unit-symbol.destroyer { color: #a9c6cb; }
 .roster-bottom {
   margin-top: auto;
   padding: 24px 6px 0;
@@ -1005,6 +1011,13 @@ a {
 .source-card span, .source-card small { font: 9px "Courier New", monospace; color: #b8c4b1; }
 .source-card strong { color: #ecd9aa; font: 15px Georgia, serif; }
 .source-card a { margin-top: 4px; font-size: 12px; }
+.install-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 18px 0; }
+.install-steps article { padding: 14px; border: 1px solid #b89f6659; background: linear-gradient(135deg, #182920, #0d1a17); }
+.install-steps span { display: block; color: #d8bd79; font: 9px "Courier New", monospace; letter-spacing: .8px; }
+.install-steps strong { display: block; margin: 9px 0 6px; color: #e7d3a4; font: 18px Georgia, serif; }
+.install-steps p { margin: 0; color: #c7cfc0; font-size: 12px; line-height: 1.5; }
+.install-steps em { color: #eed597; font-style: normal; }
+@media (max-width: 600px) { .install-steps { grid-template-columns: 1fr; } }
 .radio-stamp {
   font:
     10px "Courier New",

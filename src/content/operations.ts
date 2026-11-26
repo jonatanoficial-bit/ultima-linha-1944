@@ -668,17 +668,20 @@ export const OPERATIONS: Record<BranchId, OperationDefinition> = {
     ],
     units: [
       unit("hq", "Cedar HQ", "Comando", 10, 14, 4),
-      unit("able", "Able", "Infantaria", 19, 10, 21),
-      unit("baker", "Baker", "Infantaria", 19, 18, 18),
-      unit("charlie", "Charlie", "Reserva", 13, 7, 17),
-      unit("support", "Apoio", "Armas e socorro", 12, 16, 6),
+      unit("able", "Able", "Infantaria", 19, 10, 14),
+      unit("baker", "Baker", "Infantaria", 19, 18, 14),
+      unit("charlie", "Charlie", "Reserva de infantaria", 13, 7, 12),
+      unit("armor", "Bastion", "M4 Sherman · Blindado", 16, 13, 8),
+      unit("guns", "Cedar Gun", "Artilharia 105 mm", 13, 18, 5),
+      unit("scout", "Pioneiro", "Jipe de reconhecimento", 11, 11, 4),
+      unit("support", "Apoio", "Armas e socorro", 12, 16, 5),
     ],
     enemies: [
       unit("e1", "E1", "Patrulha", 36, 9, 8),
       unit("e2", "E2", "Infantaria", 37, 14, 16),
       unit("e3", "E3", "Infantaria", 35, 20, 14),
-      unit("e4", "E4", "Apoio", 38, 18, 7),
-      unit("e5", "E5", "Reserva", 38, 6, 12),
+      unit("e4", "E4", "Canhão antitanque", 38, 18, 7),
+      unit("e5", "E5", "Blindado", 38, 6, 12),
     ],
     contacts: [
       {
@@ -1028,12 +1031,13 @@ export const OPERATIONS: Record<BranchId, OperationDefinition> = {
     places: [
       { name: "ZONA DE RETORNO", x: 15, y: 22 },
       { name: "COSTA / PORTO", x: 9, y: 29 },
-      { name: "CONTATO INCERTO", x: 49, y: 12 },
+      { name: "SETOR DE FUMAÇA", x: 46, y: 21 },
     ],
     units: [unit("ship", "Vigia", "Contratorpedeiro", 49, 24, 48)],
     enemies: [
-      unit("e1", "Contato E1", "Superfície", 52, 9, 12),
-      unit("e2", "Contato E2", "Superfície", 56, 34, 10),
+      unit("e1", "Caçador E1", "Contratorpedeiro hostil", 46, 21, 14),
+      unit("e2", "Escolta E2", "Navio de superfície hostil", 52, 29, 10),
+      unit("e3", "Sombra E3", "Submarino hostil", 54, 13, 8),
     ],
     contacts: [
       {

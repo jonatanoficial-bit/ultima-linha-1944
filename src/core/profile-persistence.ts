@@ -6,6 +6,7 @@ import type {
 } from "./contracts";
 import { createCommandProfile, emptyCareerMemory, PROFILE_SCHEMA } from "./progression";
 import { isArmyStrategicState, upgradeArmyStrategicCampaign } from "./strategic-campaign";
+import { isBranchStrategicState } from "./branch-strategic-campaign";
 
 export const PROFILE_KEY = "ultima-linha-1944/command-profile/v1";
 
@@ -106,7 +107,9 @@ export function decodeCommandProfile(raw: string | null): CommandProfile {
     }));
     const strategicTheaters = isArmyStrategicState(candidate.strategicTheaters?.army)
       ? { army: upgradeArmyStrategicCampaign(candidate.strategicTheaters!.army) }
-      : {};
+      : {} as CommandProfile["strategicTheaters"];
+    if (isBranchStrategicState(candidate.strategicTheaters?.air) && candidate.strategicTheaters?.air.branch === "air") strategicTheaters.air = candidate.strategicTheaters.air;
+    if (isBranchStrategicState(candidate.strategicTheaters?.navy) && candidate.strategicTheaters?.navy.branch === "navy") strategicTheaters.navy = candidate.strategicTheaters.navy;
     return {
       schemaVersion: PROFILE_SCHEMA,
       unlockedSupportIds: [...new Set(candidate.unlockedSupportIds)],

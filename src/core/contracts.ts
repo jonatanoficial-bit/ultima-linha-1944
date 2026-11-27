@@ -4,6 +4,7 @@ import type {
   OperationState,
 } from "./operations-types";
 import type { ArmyStrategicState } from "./strategic-campaign";
+import type { BranchStrategicState } from "./branch-strategic-campaign";
 export type BranchId = "army" | "air" | "navy" | "lab";
 export type GamePhase = "playing" | "ended";
 /** Career records are intentionally separate from a consequence-free standalone run. */
@@ -143,7 +144,7 @@ export interface CommandProfile {
   deployedSupportByBranch: Partial<Record<Exclude<BranchId, "lab">, SupportId>>;
   settledSeeds: string[];
   campaigns: Partial<Record<Exclude<BranchId, "lab">, CampaignRecord>>;
-  strategicTheaters: { army?: ArmyStrategicState };
+  strategicTheaters: { army?: ArmyStrategicState; air?: BranchStrategicState; navy?: BranchStrategicState };
 }
 
 export interface IntroChoice {

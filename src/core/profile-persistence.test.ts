@@ -3,6 +3,7 @@ import { createCommandProfile, deploySupport } from "./progression";
 import { decodeCommandProfile, encodeCommandProfile } from "./profile-persistence";
 import { supportById } from "../content/supports";
 import { createArmyStrategicCampaign } from "./strategic-campaign";
+import { createBranchStrategicCampaign } from "./branch-strategic-campaign";
 
 describe("command profile persistence", () => {
   it("round-trips a requisition selected for its campaign", () => {
@@ -64,5 +65,16 @@ describe("command profile persistence", () => {
     const restored = decodeCommandProfile(encodeCommandProfile(profile));
     expect(restored.strategicTheaters.army?.sectors[0].buildings).toContain("watch");
     expect(restored.strategicTheaters.army?.formations).toHaveLength(6);
+  });
+
+  it("round-trips independent air and navy theatre states", () => {
+    const profile = {
+      ...createCommandProfile(),
+      strategicTheaters: { air: createBranchStrategicCampaign("air"), navy: createBranchStrategicCampaign("navy") },
+    };
+    const restored = decodeCommandProfile(encodeCommandProfile(profile));
+    expect(restored.strategicTheaters.air?.branch).toBe("air");
+    expect(restored.strategicTheaters.navy?.branch).toBe("navy");
+    expect(restored.strategicTheaters.navy?.formations).toHaveLength(4);
   });
 });

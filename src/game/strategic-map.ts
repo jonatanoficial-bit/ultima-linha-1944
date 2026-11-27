@@ -1,15 +1,23 @@
-import type { ArmyStrategicState } from "../core/strategic-campaign";
+type CampaignMapState = {
+  day: number;
+  sectors: Array<{ id: string; label: string; terrain: string; x: number; y: number; control: "friendly" | "contested" | "hostile" | "unknown"; discovered: boolean; threat: number; buildings: string[] }>;
+  formations: Array<{ id: string; kind: string; sectorId: string; readiness: number }>;
+  enemies: Array<{ id: string; kind: string; sectorId: string; targetSectorId: string; strength: number; observed: boolean }>;
+  convoy: { status: "ready" | "enroute" | "delivered" | "lost"; originId: string; destinationId: string; eta: number };
+  lastCombat?: { sectorId: string; day: number };
+};
 
-const terrainColor = { woodland: "#445f48", road: "#a69670", village: "#8b7b5d", ridge: "#6d7455", river: "#3f7481", field: "#7b845f" };
-const formationGlyph = { infantry: "♟", armor: "▰", artillery: "✦", recon: "◇", support: "✚" };
-const enemyGlyph = { patrol: "◆", armor: "▰", artillery: "✦" };
+const terrainColor: Record<string, string> = { woodland: "#445f48", road: "#a69670", village: "#8b7b5d", ridge: "#6d7455", river: "#3f7481", field: "#7b845f", airfield: "#71684d", cloud: "#677583", coast: "#728071", ocean: "#355f78", island: "#697657", reef: "#52706e", port: "#506b68" };
+const formationGlyph: Record<string, string> = { infantry: "♟", armor: "▰", artillery: "✦", recon: "◇", support: "✚", fighter: "▲", bomber: "✈", transport: "◇", ground: "⚙", escort: "⚓", submarine: "◒", cruiser: "▰", repair: "✚" };
+const enemyGlyph: Record<string, string> = { patrol: "◆", armor: "▰", artillery: "✦", interceptor: "▲", flak: "✦", raider: "◆", surface: "⚓", "hostile-sub": "◒", shore: "✦" };
+const buildingGlyph: Record<string, string> = { watch: "⌖", trench: "╫", aid: "✚", depot: "▣", gunpit: "✦", radar: "◉", fuel: "▣", hangar: "⚙", sonar: "◌", depth: "✦", dock: "⚓" };
 
 /** A wide campaign theatre. It only renders confirmed data; fog hides all unobserved sectors. */
 export class StrategicMap {
   readonly canvas = document.createElement("canvas");
   private ctx = this.canvas.getContext("2d")!;
   private observer: ResizeObserver;
-  private state?: ArmyStrategicState;
+  private state?: CampaignMapState;
   private selected = "";
   private width = 900;
   private height = 520;
@@ -21,7 +29,7 @@ export class StrategicMap {
     this.canvas.addEventListener("pointerup", (event) => this.pick(event));
     this.observer = new ResizeObserver(() => this.resize());
   }
-  mount(container: HTMLElement, state: ArmyStrategicState, selected: string) {
+  mount(container: HTMLElement, state: CampaignMapState, selected: string) {
     this.state = state;
     this.selected = selected;
     this.observer.disconnect();
@@ -72,20 +80,20 @@ export class StrategicMap {
     for (const sector of state.sectors) {
       const x = sector.x * t, y = sector.y * t;
       if (!sector.discovered) { c.fillStyle = "#08120de8"; c.beginPath(); c.arc(x, y, t * 1.45, 0, Math.PI * 2); c.fill(); continue; }
-      c.fillStyle = terrainColor[sector.terrain]; c.beginPath(); c.arc(x, y, t * .72, 0, Math.PI * 2); c.fill();
+      c.fillStyle = terrainColor[sector.terrain] ?? "#5f6c59"; c.beginPath(); c.arc(x, y, t * .72, 0, Math.PI * 2); c.fill();
       c.strokeStyle = sector.id === this.selected ? "#f2cf7a" : sector.control === "friendly" ? "#bdd799" : sector.control === "hostile" ? "#e38c73" : "#d7c688";
       c.lineWidth = sector.id === this.selected ? 3 : 1.6; c.beginPath(); c.arc(x, y, t * .72, 0, Math.PI * 2); c.stroke();
       c.fillStyle = "#121c15e8"; c.fillRect(x - t * .92, y + t * .86, t * 1.84, 16);
       c.fillStyle = "#eee3c0"; c.font = `bold ${Math.max(8, t * .31)}px monospace`; c.textAlign = "center"; c.fillText(sector.label.toUpperCase(), x, y + t * 1.33);
       if (sector.threat) { c.fillStyle = "#e7a67e"; c.fillText("●".repeat(Math.min(5, sector.threat)), x, y - t * .94); }
-      if (sector.buildings.length) { c.fillStyle = "#f0d083"; c.font = `${Math.max(10, t * .4)}px monospace`; c.fillText(sector.buildings.map((building) => ({ watch: "⌖", trench: "╫", aid: "✚", depot: "▣", gunpit: "✦" })[building]).join(" "), x, y + t * .18); }
+      if (sector.buildings.length) { c.fillStyle = "#f0d083"; c.font = `${Math.max(10, t * .4)}px monospace`; c.fillText(sector.buildings.map((building) => buildingGlyph[building] ?? "▪").join(" "), x, y + t * .18); }
     }
     for (const unit of state.formations) {
       const sector = state.sectors.find((entry) => entry.id === unit.sectorId);
       if (!sector?.discovered) continue;
       const index = state.formations.filter((entry) => entry.sectorId === unit.sectorId).findIndex((entry) => entry.id === unit.id);
       const x = (sector.x + .72 + (index % 2) * .38) * t, y = (sector.y - .52 + Math.floor(index / 2) * .42) * t;
-      c.fillStyle = unit.readiness < 45 ? "#d6a475" : "#d9e3b4"; c.font = `bold ${Math.max(12, t * .55)}px Georgia`; c.textAlign = "center"; c.fillText(formationGlyph[unit.kind], x, y);
+      c.fillStyle = unit.readiness < 45 ? "#d6a475" : "#d9e3b4"; c.font = `bold ${Math.max(12, t * .55)}px Georgia`; c.textAlign = "center"; c.fillText(formationGlyph[unit.kind] ?? "◆", x, y);
     }
     for (const enemy of state.enemies.filter((entry) => entry.observed)) {
       const sector = state.sectors.find((entry) => entry.id === enemy.sectorId);
@@ -98,7 +106,7 @@ export class StrategicMap {
       const x = (sector.x - .66 - (index % 2) * .3) * t, y = (sector.y - .48 + Math.floor(index / 2) * .36) * t;
       c.fillStyle = "#3a1715"; c.beginPath(); c.arc(x, y, t * .32, 0, Math.PI * 2); c.fill();
       c.strokeStyle = "#ed947b"; c.lineWidth = Math.max(1, t * .07); c.beginPath(); c.arc(x, y, t * .32, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = "#ffd2b8"; c.font = `bold ${Math.max(10, t * .4)}px Georgia`; c.textAlign = "center"; c.fillText(enemyGlyph[enemy.kind], x, y + t * .14);
+      c.fillStyle = "#ffd2b8"; c.font = `bold ${Math.max(10, t * .4)}px Georgia`; c.textAlign = "center"; c.fillText(enemyGlyph[enemy.kind] ?? "◆", x, y + t * .14);
       c.fillStyle = "#f3b295"; c.font = `bold ${Math.max(7, t * .24)}px monospace`; c.fillText(String(enemy.strength), x, y + t * .65);
     }
     const convoyOrigin = state.sectors.find((entry) => entry.id === state.convoy.originId);

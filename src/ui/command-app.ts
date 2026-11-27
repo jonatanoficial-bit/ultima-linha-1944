@@ -79,6 +79,22 @@ import {
   type ArmyBuildingId,
   type ArmyStrategicState,
 } from "../core/strategic-campaign";
+import {
+  advanceBranchDay,
+  branchBuildings,
+  branchStrategicPreparation,
+  branchStrategicSector,
+  buildBranchSite,
+  createBranchStrategicCampaign,
+  dispatchBranchSupplyRun,
+  engageBranchEnemy,
+  moveBranchFormation,
+  reconBranchSector,
+  selectBranchSector,
+  type BranchBuildingId,
+  type BranchStrategicState,
+  type StrategicBranch,
+} from "../core/branch-strategic-campaign";
 import { StrategicMap } from "../game/strategic-map";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -102,7 +118,8 @@ let story = newNarrative(),
   notice = "",
   sound = false;
 let campaignSelectedSector = "cedar",
-  campaignSelectedFormation = "able";
+  campaignSelectedFormation = "able",
+  campaignBranch: "army" | StrategicBranch = "army";
 let commandProfile: CommandProfile = loadCommandProfile();
 let preferences: CommandPreferences = loadCommandPreferences();
 let modalAction: (() => void) | undefined,
@@ -255,15 +272,10 @@ const map = new CommandMap((p, id) => {
 });
 const strategicMap = new StrategicMap((sectorId) => {
   campaignSelectedSector = sectorId;
-  const theatre = armyTheatre();
-  commandProfile = {
-    ...commandProfile,
-    strategicTheaters: {
-      ...commandProfile.strategicTheaters,
-      army: selectStrategicSector(theatre, sectorId),
-    },
-  };
-  saveCommandProfile();
+  if (campaignBranch === "army") {
+    const theatre = armyTheatre();
+    saveArmyTheatre(selectStrategicSector(theatre, sectorId));
+  } else saveBranchTheatre(selectBranchSector(branchTheatre(campaignBranch), sectorId));
   render();
 });
 function armyTheatre(): ArmyStrategicState {
@@ -273,6 +285,16 @@ function saveArmyTheatre(theatre: ArmyStrategicState) {
   commandProfile = {
     ...commandProfile,
     strategicTheaters: { ...commandProfile.strategicTheaters, army: theatre },
+  };
+  saveCommandProfile();
+}
+function branchTheatre(branch: StrategicBranch): BranchStrategicState {
+  return commandProfile.strategicTheaters[branch] ?? createBranchStrategicCampaign(branch);
+}
+function saveBranchTheatre(theatre: BranchStrategicState) {
+  commandProfile = {
+    ...commandProfile,
+    strategicTheaters: { ...commandProfile.strategicTheaters, [theatre.branch]: theatre },
   };
   saveCommandProfile();
 }
@@ -327,6 +349,23 @@ function save() {
     notice =
       "O navegador não permitiu salvar. Exporte o registro pelo menu de pausa.";
   }
+}
+function applyBranchStrategicPreparation() {
+  if (!game || game.runMode !== "career" || (game.campaignId !== "air" && game.campaignId !== "navy")) return;
+  const theatre = commandProfile.strategicTheaters[game.campaignId];
+  if (!theatre) return;
+  const preparation = branchStrategicPreparation(theatre);
+  (Object.entries(preparation.resources) as [keyof Resources, number][]).forEach(([key, value]) => { game!.resources[key] += value; });
+  (Object.entries(preparation.stats) as [keyof GameState["stats"], number][]).forEach(([key, value]) => { game!.stats[key] = Math.max(0, Math.min(100, game!.stats[key] + value)); });
+  Object.entries(preparation.systems).forEach(([key, value]) => {
+    const systems = game!.operation!.systems;
+    if (key in systems) {
+      const system = key as keyof typeof systems;
+      systems[system] += value;
+    }
+  });
+  game.enemyPressure = Math.max(0, game.enemyPressure + preparation.pressureDelta);
+  if (preparation.notes.length) game.log.push({ turn: 0, category: "command", text: `Preparação estratégica: ${preparation.notes.join(" ")}` });
 }
 function hasSave(mode: RunMode = "career") {
   try {
@@ -515,6 +554,7 @@ function start(choice: string) {
     pendingRunMode,
   );
   applyArmyStrategicPreparation();
+  applyBranchStrategicPreparation();
   selected = game.operation!.units[0].id;
   clearMapFlow();
   screen = "game";
@@ -571,6 +611,7 @@ function renderCinematic() {
 const strategicKindLabel = { infantry: "Infantaria", armor: "Blindado", artillery: "Artilharia", recon: "Reconhecimento", support: "Apoio" };
 const strategicKindGlyph = { infantry: "♟", armor: "▰", artillery: "✦", recon: "◇", support: "✚" };
 function renderCampaign() {
+  if (campaignBranch !== "army") { renderBranchCampaign(); return; }
   const theatre = armyTheatre();
   const sector = armyStrategicSector(theatre, campaignSelectedSector) ?? armyStrategicSector(theatre) ?? theatre.sectors[0];
   const formation = theatre.formations.find((entry) => entry.id === campaignSelectedFormation) ?? theatre.formations[0];
@@ -600,6 +641,38 @@ function renderCampaign() {
   </main>`;
   strategicMap.mount(app.querySelector<HTMLElement>("#strategic-map")!, theatre, sector.id);
 }
+const branchKindLabel: Record<string, string> = { fighter: "Caça", bomber: "Bombardeio", transport: "Transporte", ground: "Equipe de solo", escort: "Escolta", submarine: "Reconhecimento submerso", cruiser: "Tela de superfície", repair: "Partida de reparos" };
+const branchKindGlyph: Record<string, string> = { fighter: "▲", bomber: "✈", transport: "◇", ground: "⚙", escort: "⚓", submarine: "◒", cruiser: "▰", repair: "✚" };
+const branchTerrainLabel: Record<string, string> = { airfield: "Campo de aviação", cloud: "Nuvens", coast: "Costa", ocean: "Oceano", island: "Ilha", reef: "Recife", port: "Ancoragem" };
+const branchTheatreMeta: Record<StrategicBranch, { title: string; eyebrow: string; description: string; mapNote: string; homeAction: string; operationAction: string; rosterNote: string; logistics: string }> = {
+  air: { title: "LINHA DE VOO", eyebrow: "USAAF / CAMPANHA PERSISTENTE · TEATRO FICCIONAL", description: "Leia o tempo, proteja rotas e concentre a ala antes de abrir A01. Setores não publicados são preparação estratégica, nunca missões inventadas.", mapNote: "NEBLINA = CONTATO AINDA NÃO CONFIRMADO", homeAction: "Despachar reabastecimento", operationAction: "Abrir A01 · A última ala", rosterNote: "Caça protege rotas, bombardeio sustenta presença, transporte observa e equipes de solo recuperam a capacidade da ala.", logistics: "JANELA LOGÍSTICA" },
+  navy: { title: "VIGIA AZUL", eyebrow: "MARINHA / CAMPANHA PERSISTENTE · TEATRO FICCIONAL", description: "Investigue contatos, segure canais e prepare a escolta antes de abrir N01. Setores não publicados são preparação estratégica, nunca missões inventadas.", mapNote: "NEBLINA = CONTATO AINDA NÃO CONFIRMADO", homeAction: "Despachar reabastecimento", operationAction: "Abrir N01 · Vigia quebrada", rosterNote: "Escoltas protegem corredores, sondas revelam contatos, telas sustentam fogo e reparos mantêm a força em condição de navegar.", logistics: "BARCAÇA DE SUPRIMENTOS" },
+};
+function renderBranchCampaign() {
+  const theatre = branchTheatre(campaignBranch as StrategicBranch), meta = branchTheatreMeta[theatre.branch];
+  const sector = branchStrategicSector(theatre, campaignSelectedSector) ?? branchStrategicSector(theatre) ?? theatre.sectors[0];
+  const formation = theatre.formations.find((entry) => entry.id === campaignSelectedFormation) ?? theatre.formations[0];
+  campaignSelectedSector = sector.id; campaignSelectedFormation = formation.id;
+  const controlLabel = { friendly: "SOB CONTROLE", contested: "CONTESTADO", hostile: "HOSTIL", unknown: "NÃO CONFIRMADO" }[sector.control];
+  const contacts = theatre.enemies.filter((entry) => entry.observed), sectorContacts = contacts.filter((entry) => entry.sectorId === sector.id);
+  const localContact = sectorContacts.find(() => formation.sectorId === sector.id);
+  const convoyLabel = { ready: "AGUARDA ORDEM", enroute: `${theatre.convoy.eta} DIA(S)`, delivered: "ENTREGUE", lost: "PERDIDO" }[theatre.convoy.status];
+  const home = sector.id === theatre.convoy.originId;
+  const buildCards = branchBuildings(theatre.branch).map((building) => {
+    const installed = sector.buildings.includes(building.id), blocked = installed || !sector.discovered || sector.control === "hostile" || theatre.command < 1 || theatre.materials < building.cost;
+    return btn("branch-build", `<span>${building.glyph}</span><strong>${esc(building.label)}</strong><small>${building.cost} materiais · ${esc(building.description)}</small>`, `strategic-build ${installed ? "installed" : ""}`, `data-id="${building.id}" ${blocked ? "disabled" : ""}`);
+  }).join("");
+  const legend = theatre.branch === "air" ? "▲ CAÇA · ✈ BOMBARDEIO · ◇ TRANSPORTE · ◆ HOSTIL · C LOGÍSTICA" : "⚓ ESCOLTA · ◒ SUBMERSO · ▰ TELA · ◆ HOSTIL · C LOGÍSTICA";
+  app.innerHTML = `<main class="strategic-campaign branch-strategic-${theatre.branch}" aria-label="Campanha estratégica ${meta.title}">
+    <header class="strategic-header"><div><span class="eyebrow">${meta.eyebrow}</span><h1>${meta.title} / DIA ${String(theatre.day).padStart(2, "0")}</h1><p>${meta.description}</p></div><div class="strategic-header-actions">${btn("campaign-back", "Menu principal", "quiet")}${btn("branch-advance", "Encerrar dia", "primary")}</div></header>
+    <section class="strategic-resources" aria-label="Recursos do teatro"><article><span>COMANDO</span><strong>${theatre.command}/3</strong></article><article><span>MATERIAIS</span><strong>${theatre.materials}</strong></article><article><span>SUPRIMENTOS</span><strong>${theatre.supply}</strong></article><article><span>INFORMAÇÃO</span><strong>${theatre.intelligence}%</strong></article><article class="strategic-alert"><span>CONTATOS</span><strong>${contacts.length}</strong></article><article><span>${meta.logistics}</span><strong>${convoyLabel}</strong></article></section>
+    <div class="strategic-layout"><aside class="strategic-roster"><span class="section-label">FORMAÇÕES DO TEATRO</span>${theatre.formations.map((entry) => { const at = theatre.sectors.find((candidate) => candidate.id === entry.sectorId)!; return btn("branch-unit", `<span class="strategic-unit-symbol ${entry.kind}">${branchKindGlyph[entry.kind]}</span><span><strong>${esc(entry.label)}</strong><small>${branchKindLabel[entry.kind]} · ${entry.strength} capazes</small><small>${esc(at.label)} · prontidão ${entry.readiness}%</small></span>`, entry.id === formation.id ? "strategic-unit active" : "strategic-unit", `data-id="${entry.id}"`); }).join("")}<div class="strategic-roster-note"><span class="eyebrow">LEITURA TÁTICA</span><p>${meta.rosterNote}</p></div></aside>
+    <section class="strategic-map-column"><div class="strategic-map-toolbar"><span>◈ CARTA OPERACIONAL · ${theatre.sectors.filter((entry) => entry.discovered).length}/${theatre.sectors.length} SETORES REVELADOS</span><small>${meta.mapNote}</small></div><div id="strategic-map" class="strategic-map-shell"></div><div class="strategic-map-legend"><span>${legend}</span><span>⌖ PREPARAÇÃO</span></div><div class="strategic-reports"><span class="section-label">ÚLTIMOS SINAIS</span>${theatre.reports.slice(0, 3).map((entry) => `<p>${esc(entry)}</p>`).join("")}</div></section>
+    <aside class="strategic-command"><span class="section-label">SETOR SELECIONADO</span><h2>${esc(sector.label)}</h2><div class="strategic-sector-status"><span class="${sector.control}">${controlLabel}</span><b>${"●".repeat(sector.threat)}${"○".repeat(Math.max(0, 5 - sector.threat))}</b></div><p>${esc(sector.description)}</p><dl><div><dt>Ambiente</dt><dd>${esc(branchTerrainLabel[sector.terrain])}</dd></div><div><dt>Preparo</dt><dd>${sector.buildings.length ? sector.buildings.map((id) => esc(branchBuildings(theatre.branch).find((building) => building.id === id)?.label ?? id)).join(" · ") : "Nenhum"}</dd></div><div><dt>Contatos</dt><dd class="strategic-contact-copy">${sectorContacts.length ? sectorContacts.map((entry) => `${esc(entry.label)} · força ${entry.strength}`).join("<br>") : "Nenhum contato confirmado"}</dd></div></dl>${theatre.lastCombat?.sectorId === sector.id ? `<p class="strategic-combat-receipt">${esc(theatre.lastCombat.text)}</p>` : ""}<div class="strategic-actions">${btn("branch-recon", sector.discovered ? "Atualizar reconhecimento" : "Reconhecer setor", "quiet", theatre.command < 1 ? "disabled" : "")}${btn("branch-move", `Deslocar ${esc(formation.label)}`, "quiet", !sector.discovered || theatre.command < 1 || formation.sectorId === sector.id ? "disabled" : "")}${localContact ? btn("branch-engage", `Engajar ${esc(localContact.label)}`, "danger", theatre.command < 1 ? `data-id="${localContact.id}" disabled` : `data-id="${localContact.id}"`) : ""}${home ? btn("branch-supply", meta.homeAction, "quiet", theatre.command < 1 || theatre.supply < 2 || theatre.convoy.status === "enroute" ? "disabled" : "") : ""}${home ? btn("branch-enter", meta.operationAction, "primary") : ""}</div><div class="section-label">PREPARAÇÕES DE CAMPANHA</div><div class="strategic-build-list">${buildCards}</div><div class="section-label">SETORES CONFIRMADOS</div><div class="strategic-sector-list">${theatre.sectors.filter((entry) => entry.discovered).map((entry) => { const count = contacts.filter((contact) => contact.sectorId === entry.id).length; return btn("branch-sector", `<strong>${esc(entry.label)}</strong><small>${count ? `◆ ${count} hostil(is)` : entry.control === "friendly" ? "◆ protegido" : "◇ sem contato"} · ameaça ${entry.threat}/5</small>`, entry.id === sector.id ? "active" : "quiet", `data-id="${entry.id}"`); }).join("")}</div></aside></div>
+    ${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}
+  </main>`;
+  strategicMap.mount(app.querySelector<HTMLElement>("#strategic-map")!, theatre, sector.id);
+}
 function render() {
   closeModal();
   clearStoryTimer();
@@ -611,12 +684,12 @@ function render() {
   );
   if (screen === "campaign") { renderCampaign(); return; }
   if (screen === "menu") {
-    app.innerHTML = `<main class="title-screen"><div class="brandline">VALE GAMES <span>DRAMA TÁTICO · 1944</span></div><section class="title-content"><p class="eyebrow">QUANDO O COMANDO CAI, A RESPONSABILIDADE FICA.</p><h1>ÚLTIMA<br>LINHA<span>1944</span></h1><nav class="branch-picker" aria-label="Carreira">${missions.map((m) => btn("branch", branchName[m.campaignId], m.id === mission.id ? "active" : "", `data-id="${m.id}" aria-pressed="${m.id === mission.id}"`)).join("")}</nav><p class="campaign-title">${mission.operation!.title}</p><p class="campaign-summary">${esc(mission.operationalGoal)}</p><div class="title-actions">${hasSave() ? btn("continue", "Continuar carreira", "primary") : ""}${hasSave("single") ? btn("continue-single", "Retomar missão avulsa") : ""}${btn("new", hasSave() ? "Nova carreira" : "Assumir o comando", hasSave() ? "" : "primary")}${btn("single", "Missão avulsa · sem progresso")}${btn("dossier", "Dossiê de carreira")}${btn("quartermaster", "Apoio do QG")}${btn("archive", "Arquivo de guerra")}${btn("guide", "Como comandar")}${btn("settings", "Acessibilidade")}</div></section><aside class="mission-stamp"><span class="eyebrow">ORDENS SELADAS · ${mission.id.split("_")[0].toUpperCase()}</span><strong>${esc(mission.operation!.commander)}</strong><span>${esc(mission.operation!.rank)}</span><p>${esc(mission.subtitle)}</p>${activeSupportFor() ? `<p class="assigned-support">QG designado · ${esc(activeSupportFor()!.title)}</p>` : ""}</aside><footer class="title-footer"><span>Campanhas locais · 5 registros manuais por frente</span><span>EDIÇÃO 0.16 / GUERRA VIVA</span></footer>${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}</main>`;
+    app.innerHTML = `<main class="title-screen"><div class="brandline">VALE GAMES <span>DRAMA TÁTICO · 1944</span></div><section class="title-content"><p class="eyebrow">QUANDO O COMANDO CAI, A RESPONSABILIDADE FICA.</p><h1>ÚLTIMA<br>LINHA<span>1944</span></h1><nav class="branch-picker" aria-label="Carreira">${missions.map((m) => btn("branch", branchName[m.campaignId], m.id === mission.id ? "active" : "", `data-id="${m.id}" aria-pressed="${m.id === mission.id}"`)).join("")}</nav><p class="campaign-title">${mission.operation!.title}</p><p class="campaign-summary">${esc(mission.operationalGoal)}</p><div class="title-actions">${hasSave() ? btn("continue", "Continuar carreira", "primary") : ""}${hasSave("single") ? btn("continue-single", "Retomar missão avulsa") : ""}${btn("new", hasSave() ? "Nova carreira" : "Assumir o comando", hasSave() ? "" : "primary")}${btn("single", "Missão avulsa · sem progresso")}${btn("dossier", "Dossiê de carreira")}${btn("quartermaster", "Apoio do QG")}${btn("archive", "Arquivo de guerra")}${btn("guide", "Como comandar")}${btn("settings", "Acessibilidade")}</div></section><aside class="mission-stamp"><span class="eyebrow">ORDENS SELADAS · ${mission.id.split("_")[0].toUpperCase()}</span><strong>${esc(mission.operation!.commander)}</strong><span>${esc(mission.operation!.rank)}</span><p>${esc(mission.subtitle)}</p>${activeSupportFor() ? `<p class="assigned-support">QG designado · ${esc(activeSupportFor()!.title)}</p>` : ""}</aside><footer class="title-footer"><span>Campanhas locais · 5 registros manuais por frente</span><span>EDIÇÃO 0.17 / TRÊS FRENTES</span></footer>${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}</main>`;
     app
       .querySelector(".title-actions")!
       .insertAdjacentHTML(
         "beforeend",
-        (mission.campaignId === "army" ? btn("campaign", "Mapa de campanha · Cedar", "primary") : "") + (installAvailable ? btn("install", "Instalar jogo", "primary") : "") + btn("install-help", "Instalar no celular") + btn("import", "Carregar arquivo") + btn("sound", sound ? "♪ Ambiente ligado" : "♪ Ativar ambiente", "quiet", `aria-pressed="${sound}"`) +
+        (mission.campaignId !== "lab" ? btn("campaign", mission.campaignId === "army" ? "Mapa de campanha · Cedar" : mission.campaignId === "air" ? "Teatro aéreo · Linha de voo" : "Teatro naval · Vigia azul", "primary") : "") + (installAvailable ? btn("install", "Instalar jogo", "primary") : "") + btn("install-help", "Instalar no celular") + btn("import", "Carregar arquivo") + btn("sound", sound ? "♪ Ambiente ligado" : "♪ Ativar ambiente", "quiet", `aria-pressed="${sound}"`) +
           (legacySave()
             ? btn("export-legacy", "Exportar registro da edição anterior")
             : ""),
@@ -1005,19 +1078,27 @@ app.addEventListener("click", async (e) => {
     return;
   }
   if (action === "campaign") {
-    if (mission.campaignId !== "army") return;
-    const theatre = armyTheatre();
-    campaignSelectedSector = theatre.selectedSectorId;
-    campaignSelectedFormation = theatre.formations[0]?.id ?? "able";
-    if (!commandProfile.strategicTheaters.army) saveArmyTheatre(theatre);
+    if (mission.campaignId === "lab") return;
+    campaignBranch = mission.campaignId;
+    if (campaignBranch === "army") {
+      const theatre = armyTheatre();
+      campaignSelectedSector = theatre.selectedSectorId;
+      campaignSelectedFormation = theatre.formations[0]?.id ?? "able";
+      if (!commandProfile.strategicTheaters.army) saveArmyTheatre(theatre);
+    } else {
+      const theatre = branchTheatre(campaignBranch);
+      campaignSelectedSector = theatre.selectedSectorId;
+      campaignSelectedFormation = theatre.formations[0]?.id ?? "able";
+      if (!commandProfile.strategicTheaters[campaignBranch]) saveBranchTheatre(theatre);
+    }
     screen = "campaign";
-    notice = "O teatro salva cada ordem neste dispositivo. Setores sem operação publicada continuam em reconhecimento.";
+    notice = "O teatro salva cada ordem neste dispositivo. Setores sem operação publicada continuam em reconhecimento estratégico.";
     render();
     return;
   }
   if (action === "campaign-back") {
     screen = "menu";
-    notice = "Teatro Cedar preservado. As construções serão consideradas ao iniciar uma carreira do Exército.";
+    notice = campaignBranch === "army" ? "Teatro Cedar preservado. As construções serão consideradas ao iniciar uma carreira do Exército." : `${branchTheatreMeta[campaignBranch].title} preservado. Preparações serão consideradas ao iniciar a carreira desta frente.`;
     render();
     return;
   }
@@ -1072,6 +1153,65 @@ app.addEventListener("click", async (e) => {
   if (action === "campaign-advance") {
     saveArmyTheatre(advanceStrategicDay(armyTheatre()));
     notice = "O dia avançou. Ameaças e prontidão foram atualizadas.";
+    render();
+    return;
+  }
+  if (action === "branch-sector") {
+    const next = selectBranchSector(branchTheatre(campaignBranch as StrategicBranch), id!);
+    campaignSelectedSector = next.selectedSectorId;
+    saveBranchTheatre(next);
+    render();
+    return;
+  }
+  if (action === "branch-unit") {
+    if (branchTheatre(campaignBranch as StrategicBranch).formations.some((formation) => formation.id === id)) campaignSelectedFormation = id!;
+    render();
+    return;
+  }
+  if (action === "branch-recon") {
+    const result = reconBranchSector(branchTheatre(campaignBranch as StrategicBranch), campaignSelectedSector);
+    if (result.accepted) saveBranchTheatre(result.state);
+    notice = result.accepted ? "Reconhecimento registrado no teatro." : result.reason ?? "Reconhecimento indisponível.";
+    render();
+    return;
+  }
+  if (action === "branch-move") {
+    const result = moveBranchFormation(branchTheatre(campaignBranch as StrategicBranch), campaignSelectedFormation, campaignSelectedSector);
+    if (result.accepted) saveBranchTheatre(result.state);
+    notice = result.accepted ? "Formação deslocada. A carta registra a nova posição." : result.reason ?? "Deslocamento indisponível.";
+    render();
+    return;
+  }
+  if (action === "branch-engage") {
+    const result = engageBranchEnemy(branchTheatre(campaignBranch as StrategicBranch), campaignSelectedFormation, id!);
+    if (result.accepted) saveBranchTheatre(result.state);
+    notice = result.accepted ? result.state.lastCombat?.text ?? "Engajamento registrado." : result.reason ?? "Engajamento indisponível.";
+    render();
+    return;
+  }
+  if (action === "branch-supply") {
+    const result = dispatchBranchSupplyRun(branchTheatre(campaignBranch as StrategicBranch));
+    if (result.accepted) saveBranchTheatre(result.state);
+    notice = result.accepted ? "Reabastecimento despachado. Proteja a rota até a chegada." : result.reason ?? "Despacho indisponível.";
+    render();
+    return;
+  }
+  if (action === "branch-build") {
+    const result = buildBranchSite(branchTheatre(campaignBranch as StrategicBranch), id as BranchBuildingId, campaignSelectedSector);
+    if (result.accepted) saveBranchTheatre(result.state);
+    notice = result.accepted ? "Preparação concluída e persistida no teatro." : result.reason ?? "Preparação indisponível.";
+    render();
+    return;
+  }
+  if (action === "branch-advance") {
+    saveBranchTheatre(advanceBranchDay(branchTheatre(campaignBranch as StrategicBranch)));
+    notice = "O dia avançou. Contatos, rota e prontidão foram atualizados.";
+    render();
+    return;
+  }
+  if (action === "branch-enter") {
+    screen = "menu";
+    notice = "Preparação estratégica preservada. Inicie uma carreira para aplicá-la à operação publicada.";
     render();
     return;
   }

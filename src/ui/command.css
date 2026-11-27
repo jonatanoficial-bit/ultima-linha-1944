@@ -1567,3 +1567,55 @@ kbd {
 .title-actions button.primary:hover {
   background: #e5c783;
 }
+
+/* Persistent strategic layer: the campaign sits above authored tactical missions. */
+.strategic-campaign {
+  min-height: 100dvh;
+  padding: 20px clamp(16px, 3vw, 42px) 30px;
+  color: #e9e4cf;
+  background: linear-gradient(145deg, #101c16ef, #17281cdb 52%, #1f291acc), var(--theatre) center/cover fixed;
+}
+.strategic-campaign::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: .3;
+  background-image: linear-gradient(#fff1 1px, transparent 1px), linear-gradient(90deg, #fff1 1px, transparent 1px);
+  background-size: 30px 30px;
+}
+.strategic-header { display:flex; justify-content:space-between; gap:26px; align-items:flex-start; max-width:1680px; margin:0 auto 14px; }
+.strategic-header h1 { font:400 clamp(27px, 4vw, 48px)/1 Georgia,serif; letter-spacing:3px; margin:5px 0 8px; color:#f1dfaa; }
+.strategic-header p { max-width:760px; margin:0; color:#c3cab8; font-size:15px; }
+.strategic-header-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.strategic-resources { max-width:1680px; margin:0 auto 14px; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); border:1px solid #d2bd7a55; background:#111d18dc; }
+.strategic-resources article { min-height:58px; padding:10px 17px; border-right:1px solid #cbb77a2e; display:grid; gap:3px; }
+.strategic-resources article:last-child { border:0; }
+.strategic-resources span { font:9px "Courier New",monospace; color:#cdb373; letter-spacing:1.5px; }
+.strategic-resources strong { font:24px Georgia,serif; color:#f3e5b5; }
+.strategic-layout { max-width:1680px; margin:auto; display:grid; grid-template-columns:minmax(190px, .72fr) minmax(420px, 2.15fr) minmax(260px, .94fr); min-height:calc(100dvh - 196px); border:1px solid #bda66b6b; background:#101b16e6; }
+.strategic-roster, .strategic-command { padding:14px; background:#111d18f2; overflow:auto; }
+.strategic-roster { border-right:1px solid #bda66b4a; }
+.strategic-command { border-left:1px solid #bda66b4a; }
+.strategic-unit { width:100%; min-height:64px; margin:8px 0 0; padding:8px; display:grid; grid-template-columns:32px 1fr; align-items:center; text-align:left; background:#17261f; border-color:#91a4883d; }
+.strategic-unit:hover, .strategic-unit.active { background:#263529; border-color:#d6bc79; }
+.strategic-unit-symbol { font:24px Georgia,serif; text-align:center; color:#dfe6c7; }
+.strategic-unit-symbol.armor { color:#d5bf7b; }.strategic-unit-symbol.artillery { color:#e7c982; }.strategic-unit-symbol.recon { color:#a8c5be; }.strategic-unit-symbol.support { color:#c7d9a6; }
+.strategic-unit strong, .strategic-unit small { display:block; }.strategic-unit strong { font:15px Georgia,serif; }.strategic-unit small { margin-top:2px; font:9px/1.25 "Courier New",monospace; color:#b6c0aa; }
+.strategic-roster-note { margin-top:18px; padding-top:14px; border-top:1px solid #a999673a; }.strategic-roster-note p { font-size:12px; color:#b9c1b1; }
+.strategic-map-column { min-width:0; display:grid; grid-template-rows:auto minmax(300px, 1fr) auto auto; padding:10px; gap:9px; background:#152018dd; }
+.strategic-map-toolbar, .strategic-map-legend { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; font:10px "Courier New",monospace; letter-spacing:1px; color:#dbc47f; }
+.strategic-map-toolbar small { color:#afbaa9; }
+.strategic-map-shell { min-height:340px; position:relative; overflow:hidden; border:1px solid #bfaa706d; box-shadow:inset 0 0 50px #071009; background:#18231c; }
+.strategic-canvas { display:block; touch-action:manipulation; cursor:crosshair; }
+.strategic-map-legend { justify-content:flex-start; padding:0 3px; color:#d5d8bd; font-size:9px; }.strategic-map-legend span { margin-right:8px; }
+.strategic-reports { border-top:1px solid #aa97623d; padding-top:8px; }.strategic-reports p { margin:5px 0 0; font-size:11px; color:#c2cbb9; }
+.strategic-command h2 { margin:5px 0 5px; font:25px Georgia,serif; color:#efdfae; }.strategic-command > p { font-size:13px; color:#c7cdbc; }
+.strategic-sector-status { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid #a9986338; border-bottom:1px solid #a9986338; font:9px "Courier New",monospace; letter-spacing:1px; }.strategic-sector-status span.friendly { color:#bfd59d; }.strategic-sector-status span.contested { color:#e2ca80; }.strategic-sector-status span.hostile { color:#e69780; }.strategic-sector-status b { color:#dc9b7d; font-size:12px; letter-spacing:0; }
+.strategic-command dl { margin:13px 0; }.strategic-command dl div { display:grid; grid-template-columns:78px 1fr; gap:8px; padding:5px 0; font-size:11px; border-bottom:1px solid #a998631f; }.strategic-command dt { color:#c7ae72; font:9px "Courier New",monospace; }.strategic-command dd { margin:0; color:#d4d9c9; }
+.strategic-actions { display:grid; gap:7px; margin:14px 0 17px; }.strategic-actions button { text-align:left; min-height:37px; font-size:12px; }
+.strategic-build-list { display:grid; gap:6px; margin:7px 0 17px; }.strategic-build { min-height:57px; padding:7px; display:grid; grid-template-columns:24px 1fr; column-gap:7px; text-align:left; background:#1d2a22; border-color:#9eaa8040; }.strategic-build > span { grid-row:1 / span 2; font:19px Georgia,serif; color:#e0bf73; }.strategic-build strong { font:13px Georgia,serif; }.strategic-build small { font:9px/1.25 "Courier New",monospace; color:#b8c4af; }.strategic-build.installed { color:#b9d99d; border-color:#a7cb8d7d; }
+.strategic-sector-list { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:7px; }.strategic-sector-list button { min-height:45px; padding:6px; text-align:left; background:#18251e; }.strategic-sector-list button.active { border-color:#e4c976; }.strategic-sector-list strong,.strategic-sector-list small { display:block; }.strategic-sector-list strong { font:11px Georgia,serif; }.strategic-sector-list small { margin-top:2px; font:8px "Courier New",monospace; color:#d2b97a; }
+@media (max-width: 1080px) { .strategic-layout { grid-template-columns:210px minmax(360px, 1fr); }.strategic-command { grid-column:1 / -1; border-left:0; border-top:1px solid #bda66b4a; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }.strategic-command .section-label, .strategic-command h2, .strategic-command > p, .strategic-command .strategic-sector-status, .strategic-command dl, .strategic-command .strategic-actions { grid-column:span 1; }.strategic-command .strategic-build-list, .strategic-command .strategic-sector-list { grid-column:span 1; } }
+@media (max-width: 680px) { .strategic-campaign { padding:12px; }.strategic-header { display:block; }.strategic-header-actions { margin-top:12px; }.strategic-resources { grid-template-columns:1fr 1fr; }.strategic-resources article:nth-child(2) { border-right:0; }.strategic-resources article:nth-child(n+3) { border-top:1px solid #cbb77a2e; }.strategic-layout { display:flex; flex-direction:column; min-height:auto; }.strategic-roster { display:grid; grid-template-columns:1fr 1fr; gap:6px; border-right:0; border-bottom:1px solid #bda66b4a; }.strategic-roster > .section-label, .strategic-roster-note { grid-column:1 / -1; }.strategic-unit { margin:0; }.strategic-map-column { order:-1; }.strategic-map-shell { min-height:300px; }.strategic-command { display:block; border-top:1px solid #bda66b4a; }.strategic-build-list { grid-template-columns:1fr 1fr; }.strategic-sector-list { grid-template-columns:1fr 1fr; } }

@@ -5,6 +5,7 @@ import type {
   SupportId,
 } from "./contracts";
 import { createCommandProfile, emptyCareerMemory, PROFILE_SCHEMA } from "./progression";
+import { isArmyStrategicState } from "./strategic-campaign";
 
 export const PROFILE_KEY = "ultima-linha-1944/command-profile/v1";
 
@@ -81,7 +82,7 @@ export function decodeCommandProfile(raw: string | null): CommandProfile {
   try {
     const candidate = JSON.parse(raw) as Partial<CommandProfile> & { reputation?: unknown; xp?: unknown };
     if (
-      !["1.0.0", "1.1.0", PROFILE_SCHEMA].includes(candidate.schemaVersion as string) ||
+      !["1.0.0", "1.1.0", "1.2.0", PROFILE_SCHEMA].includes(candidate.schemaVersion as string) ||
       !Array.isArray(candidate.unlockedSupportIds) ||
       !candidate.unlockedSupportIds.every(isSupportId) ||
       !candidate.deployedSupportByBranch ||
@@ -103,12 +104,16 @@ export function decodeCommandProfile(raw: string | null): CommandProfile {
         : legacyMemory(record, validEntries.length === 1 && index === 0 ? legacyXp : 0, validEntries.length === 1 && index === 0 ? legacyReputation : 24);
       return [branch, { ...record, memory: migratedMemory }];
     }));
+    const strategicTheaters = isArmyStrategicState(candidate.strategicTheaters?.army)
+      ? { army: candidate.strategicTheaters!.army }
+      : {};
     return {
       schemaVersion: PROFILE_SCHEMA,
       unlockedSupportIds: [...new Set(candidate.unlockedSupportIds)],
       deployedSupportByBranch: { ...deployed },
       settledSeeds: candidate.settledSeeds.filter((seed) => typeof seed === "string").slice(-60),
       campaigns,
+      strategicTheaters,
     };
   } catch {
     return createCommandProfile();

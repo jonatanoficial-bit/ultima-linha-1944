@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCommandProfile, deploySupport } from "./progression";
 import { decodeCommandProfile, encodeCommandProfile } from "./profile-persistence";
 import { supportById } from "../content/supports";
+import { createArmyStrategicCampaign } from "./strategic-campaign";
 
 describe("command profile persistence", () => {
   it("round-trips a requisition selected for its campaign", () => {
@@ -48,11 +49,20 @@ describe("command profile persistence", () => {
       },
     };
     const migrated = decodeCommandProfile(JSON.stringify(legacy));
-    expect(migrated.schemaVersion).toBe("1.2.0");
+    expect(migrated.schemaVersion).toBe("1.3.0");
     expect(migrated.campaigns.army?.memory).toMatchObject({
       xp: 122,
       reputationCommand: 67,
     });
     expect(migrated.campaigns.air?.memory).toBeUndefined();
+  });
+
+  it("round-trips the local strategic theatre without affecting other fronts", () => {
+    const theatre = createArmyStrategicCampaign();
+    theatre.sectors[0].buildings.push("watch");
+    const profile = { ...createCommandProfile(), strategicTheaters: { army: theatre } };
+    const restored = decodeCommandProfile(encodeCommandProfile(profile));
+    expect(restored.strategicTheaters.army?.sectors[0].buildings).toContain("watch");
+    expect(restored.strategicTheaters.army?.formations).toHaveLength(6);
   });
 });

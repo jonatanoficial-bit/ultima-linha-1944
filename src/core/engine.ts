@@ -199,7 +199,7 @@ export const createInitialState = (
     });
   }
   const initial: GameState = {
-    gameVersion: "0.15.0",
+    gameVersion: "0.16.0",
     operation: mission.operation
       ? createOperation(mission.operation)
       : undefined,

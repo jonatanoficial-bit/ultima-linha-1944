@@ -3,9 +3,13 @@ import {
   advanceStrategicDay,
   buildStrategicSite,
   createArmyStrategicCampaign,
+  dispatchStrategicConvoy,
+  engageStrategicEnemy,
+  isArmyStrategicState,
   moveStrategicFormation,
   reconStrategicSector,
   strategicPreparation,
+  upgradeArmyStrategicCampaign,
 } from "./strategic-campaign";
 
 describe("army strategic campaign", () => {
@@ -16,6 +20,9 @@ describe("army strategic campaign", () => {
     expect(state.formations.map((formation) => formation.kind)).toEqual(
       expect.arrayContaining(["infantry", "armor", "artillery", "recon"]),
     );
+    expect(state.enemies).toHaveLength(3);
+    expect(state.enemies.filter((enemy) => enemy.observed)).toHaveLength(1);
+    expect(state.convoy.status).toBe("ready");
   });
 
   it("reveals and enters a sector before allowing campaign movement", () => {
@@ -51,5 +58,36 @@ describe("army strategic campaign", () => {
     expect(next.day).toBe(2);
     expect(next.command).toBe(3);
     expect(next.reports[0]).toMatch(/Dia 2/);
+  });
+
+  it("spends command to engage a confirmed hostile contact", () => {
+    const state = createArmyStrategicCampaign();
+    const result = engageStrategicEnemy(state, "baker", "patrol-cedar");
+    expect(result.accepted).toBe(true);
+    expect(result.state.command).toBe(2);
+    expect(result.state.enemies.find((enemy) => enemy.id === "patrol-cedar")?.strength).toBeLessThan(3);
+    expect(result.state.lastCombat?.text).toMatch(/Patrulha de avanço/);
+  });
+
+  it("delivers a convoy only after a safe two-day route", () => {
+    let state = createArmyStrategicCampaign();
+    state = { ...state, enemies: [] };
+    state = dispatchStrategicConvoy(state).state;
+    state = advanceStrategicDay(state);
+    expect(state.convoy.status).toBe("enroute");
+    state = advanceStrategicDay(state);
+    expect(state.convoy.status).toBe("delivered");
+    expect(state.materials).toBeGreaterThan(14);
+  });
+
+  it("upgrades pre-war-map local saves instead of discarding them", () => {
+    const current = createArmyStrategicCampaign();
+    const { enemies, convoy, lastCombat, ...legacyBase } = current;
+    const legacy = { ...legacyBase, version: 1 as const };
+    expect(isArmyStrategicState(legacy)).toBe(true);
+    const upgraded = upgradeArmyStrategicCampaign(legacy);
+    expect(upgraded.version).toBe(2);
+    expect(upgraded.enemies).toHaveLength(3);
+    expect(upgraded.reports[0]).toMatch(/Guerra Viva/);
   });
 });

@@ -3,6 +3,7 @@ import type { Resources, Stats } from "./contracts";
 export type ArmyFormationKind = "infantry" | "armor" | "artillery" | "recon" | "support";
 export type ArmyBuildingId = "watch" | "trench" | "aid" | "depot" | "gunpit";
 export type SectorControl = "friendly" | "contested" | "hostile" | "unknown";
+export type ArmyEnemyKind = "patrol" | "armor" | "artillery";
 
 export interface ArmyStrategicSector {
   id: string;
@@ -26,8 +27,34 @@ export interface ArmyStrategicFormation {
   readiness: number;
 }
 
+export interface ArmyStrategicEnemy {
+  id: string;
+  label: string;
+  kind: ArmyEnemyKind;
+  sectorId: string;
+  targetSectorId: string;
+  strength: number;
+  observed: boolean;
+}
+
+export interface StrategicConvoy {
+  status: "ready" | "enroute" | "delivered" | "lost";
+  originId: string;
+  destinationId: string;
+  eta: number;
+  cargo: { supply: number; materials: number };
+}
+
+export interface StrategicCombatReceipt {
+  sectorId: string;
+  enemyId: string;
+  formationId: string;
+  day: number;
+  text: string;
+}
+
 export interface ArmyStrategicState {
-  version: 1;
+  version: 2;
   day: number;
   command: number;
   materials: number;
@@ -36,8 +63,15 @@ export interface ArmyStrategicState {
   selectedSectorId: string;
   sectors: ArmyStrategicSector[];
   formations: ArmyStrategicFormation[];
+  enemies: ArmyStrategicEnemy[];
+  convoy: StrategicConvoy;
+  lastCombat?: StrategicCombatReceipt;
   reports: string[];
 }
+
+/** Cedar was published first as a map-only theatre. Keep those local saves usable. */
+export type LegacyArmyStrategicState = Omit<ArmyStrategicState, "version" | "enemies" | "convoy" | "lastCombat"> & { version: 1 };
+export type StoredArmyStrategicState = ArmyStrategicState | LegacyArmyStrategicState;
 
 export interface StrategicResult {
   accepted: boolean;
@@ -51,6 +85,27 @@ const report = (state: ArmyStrategicState, text: string) => {
 };
 const byId = (state: ArmyStrategicState, id: string) => state.sectors.find((sector) => sector.id === id);
 const distance = (a: ArmyStrategicSector, b: ArmyStrategicSector) => Math.hypot(a.x - b.x, a.y - b.y);
+const nearby = (state: ArmyStrategicState, sectorId: string) => state.enemies.filter((enemy) => enemy.sectorId === sectorId && enemy.strength > 0);
+
+const connections: Record<string, string[]> = {
+  cedar: ["mill-road"],
+  "mill-road": ["cedar", "cedar-wood", "st-anne"],
+  "cedar-wood": ["mill-road", "bell-ridge"],
+  "st-anne": ["mill-road", "bell-ridge", "weller-crossing", "sable-valley"],
+  "bell-ridge": ["cedar-wood", "st-anne", "weller-crossing"],
+  "weller-crossing": ["bell-ridge", "st-anne", "sable-valley"],
+  "sable-valley": ["st-anne", "weller-crossing"],
+};
+
+const initialEnemies = (): ArmyStrategicEnemy[] => [
+  { id: "patrol-cedar", label: "Patrulha de avanço", kind: "patrol", sectorId: "mill-road", targetSectorId: "cedar", strength: 3, observed: true },
+  { id: "guns-cedar", label: "Bateria de campanha", kind: "artillery", sectorId: "cedar-wood", targetSectorId: "mill-road", strength: 2, observed: false },
+  { id: "armor-cedar", label: "Vanguarda blindada", kind: "armor", sectorId: "st-anne", targetSectorId: "mill-road", strength: 3, observed: false },
+];
+
+const initialConvoy = (): StrategicConvoy => ({
+  status: "ready", originId: "cedar", destinationId: "mill-road", eta: 0, cargo: { supply: 5, materials: 2 },
+});
 
 export const ARMY_BUILDINGS: Record<ArmyBuildingId, { label: string; cost: number; description: string; glyph: string }> = {
   watch: { label: "Guarita de observação", cost: 2, glyph: "⌖", description: "Revela setores próximos e melhora a informação da operação." },
@@ -61,7 +116,7 @@ export const ARMY_BUILDINGS: Record<ArmyBuildingId, { label: string; cost: numbe
 };
 
 export const createArmyStrategicCampaign = (): ArmyStrategicState => ({
-  version: 1,
+  version: 2,
   day: 1,
   command: 3,
   materials: 14,
@@ -85,7 +140,9 @@ export const createArmyStrategicCampaign = (): ArmyStrategicState => ({
     { id: "pioneer", label: "Pioneiro", kind: "recon", sectorId: "mill-road", strength: 4, readiness: 76 },
     { id: "support", label: "Apoio", kind: "support", sectorId: "cedar", strength: 5, readiness: 64 },
   ],
-  reports: ["Dia 1 · Teatro Cedar aberto. O nevoeiro de guerra cobre setores sem reconhecimento."],
+  enemies: initialEnemies(),
+  convoy: initialConvoy(),
+  reports: ["Dia 1 · Patrulha inimiga confirmada na Estrada do moinho. Um comboio aguarda ordem em Cedar."],
 });
 
 export const armyStrategicSector = (state: ArmyStrategicState, id = state.selectedSectorId) => byId(state, id);
@@ -109,6 +166,9 @@ export function moveStrategicFormation(state: ArmyStrategicState, formationId: s
   formation.sectorId = target.id;
   formation.readiness = Math.max(35, formation.readiness - (target.terrain === "woodland" ? 7 : 4));
   if (target.control === "unknown") target.control = "contested";
+  refreshObservation(next);
+  settleSectorControl(next, source.id);
+  settleSectorControl(next, target.id);
   report(next, `${formation.label} deslocou-se para ${target.label}. Prontidão ${formation.readiness}%.`);
   return { accepted: true, state: next };
 }
@@ -125,6 +185,8 @@ export function reconStrategicSector(state: ArmyStrategicState, sectorId: string
   next.intelligence = Math.min(100, next.intelligence + 9);
   const revealed = adjacentSectors(next, target.id).filter((sector) => !sector.discovered);
   if (revealed.length && next.intelligence >= 34) revealed.slice(0, 2).forEach((sector) => { sector.discovered = true; sector.control = "contested"; });
+  refreshObservation(next);
+  settleSectorControl(next, target.id);
   report(next, `Reconhecimento confirmou ${target.label}: ameaça estimada ${target.threat}/5.${revealed.length ? " Novos indícios surgiram além do setor." : ""}`);
   return { accepted: true, state: next };
 }
@@ -140,8 +202,88 @@ export function buildStrategicSite(state: ArmyStrategicState, buildingId: ArmyBu
   target.buildings.push(buildingId);
   if (buildingId === "watch") adjacentSectors(next, target.id).forEach((sector) => { if (!sector.discovered) { sector.discovered = true; sector.control = "contested"; } });
   if (buildingId === "trench" || buildingId === "gunpit") target.threat = Math.max(0, target.threat - 1);
+  refreshObservation(next);
   report(next, `${building.label} concluído em ${target.label}. ${building.description}`);
   return { accepted: true, state: next };
+}
+
+const formationPower: Record<ArmyFormationKind, number> = { infantry: 2, armor: 4, artillery: 4, recon: 1, support: 1 };
+const enemyPower: Record<ArmyEnemyKind, number> = { patrol: 2, armor: 4, artillery: 3 };
+
+function refreshObservation(state: ArmyStrategicState) {
+  state.enemies.forEach((enemy) => {
+    const sector = byId(state, enemy.sectorId);
+    const reconPresent = state.formations.some((formation) => formation.sectorId === enemy.sectorId && formation.kind === "recon" && formation.strength > 0);
+    if (sector?.discovered && (sector.buildings.includes("watch") || reconPresent || state.intelligence >= 52)) enemy.observed = true;
+  });
+}
+
+function settleSectorControl(state: ArmyStrategicState, sectorId: string) {
+  const sector = byId(state, sectorId);
+  if (!sector) return;
+  const friends = state.formations.filter((formation) => formation.sectorId === sectorId && formation.strength > 0);
+  const hostiles = nearby(state, sectorId);
+  if (!hostiles.length && friends.length) { sector.control = "friendly"; sector.threat = Math.max(0, sector.threat - 1); }
+  else if (hostiles.length && !friends.length && sector.discovered) sector.control = "hostile";
+  else if (hostiles.length) sector.control = "contested";
+}
+
+function resolveStrategicCombat(state: ArmyStrategicState, enemy: ArmyStrategicEnemy, defenders: ArmyStrategicFormation[], direct?: ArmyStrategicFormation) {
+  const sector = byId(state, enemy.sectorId)!;
+  const defender = direct ?? defenders.slice().sort((a, b) => b.readiness - a.readiness)[0];
+  const prepared = (sector.buildings.includes("trench") ? 2 : 0) + (sector.buildings.includes("gunpit") ? 2 : 0);
+  const friendlyStrike = direct
+    ? formationPower[direct.kind] + prepared
+    : Math.max(1, Math.floor((defenders.reduce((sum, formation) => sum + formationPower[formation.kind], 0) + prepared) / 3));
+  const enemyStrike = Math.max(1, enemyPower[enemy.kind] - (sector.buildings.includes("trench") ? 1 : 0));
+  enemy.strength = Math.max(0, enemy.strength - friendlyStrike);
+  defender.readiness = Math.max(20, defender.readiness - enemyStrike * 5);
+  if (enemy.strength > 0 && enemyStrike >= 3 && defender.strength > 1) defender.strength--;
+  const outcome = enemy.strength <= 0
+    ? `${enemy.label} foi dispersa por ${defender.label} em ${sector.label}.`
+    : `${defender.label} trocou fogo com ${enemy.label} em ${sector.label}; contato permanece ativo.`;
+  state.lastCombat = { sectorId: sector.id, enemyId: enemy.id, formationId: defender.id, day: state.day, text: outcome };
+  report(state, outcome);
+  if (enemy.strength <= 0) state.enemies = state.enemies.filter((entry) => entry.id !== enemy.id);
+  settleSectorControl(state, sector.id);
+}
+
+export function engageStrategicEnemy(state: ArmyStrategicState, formationId: string, enemyId: string): StrategicResult {
+  const next = clone(state), formation = next.formations.find((entry) => entry.id === formationId), enemy = next.enemies.find((entry) => entry.id === enemyId);
+  if (!formation || !enemy || !enemy.observed) return { accepted: false, state, reason: "Nenhum contato confirmado para esta ordem." };
+  if (formation.sectorId !== enemy.sectorId) return { accepted: false, state, reason: "A formação precisa estar no mesmo setor do contato para engajar." };
+  if (next.command < 1) return { accepted: false, state, reason: "Sem pontos de comando para iniciar o engajamento." };
+  next.command--;
+  resolveStrategicCombat(next, enemy, next.formations.filter((entry) => entry.sectorId === enemy.sectorId && entry.strength > 0), formation);
+  return { accepted: true, state: next };
+}
+
+export function dispatchStrategicConvoy(state: ArmyStrategicState): StrategicResult {
+  const next = clone(state);
+  if (next.convoy.status === "enroute") return { accepted: false, state, reason: "O comboio já está na estrada." };
+  if (next.command < 1 || next.supply < 2) return { accepted: false, state, reason: "O despacho exige 1 ponto de comando e 2 suprimentos de escolta." };
+  next.command--;
+  next.supply -= 2;
+  next.convoy = { ...next.convoy, status: "enroute", eta: 2 };
+  report(next, `Comboio despachado de Cedar para a Estrada do moinho. Chegada prevista em dois dias, se a rota permanecer segura.`);
+  return { accepted: true, state: next };
+}
+
+function enemyStep(state: ArmyStrategicState, enemy: ArmyStrategicEnemy) {
+  const current = byId(state, enemy.sectorId)!;
+  const defenders = state.formations.filter((formation) => formation.sectorId === current.id && formation.strength > 0);
+  if (defenders.length) { resolveStrategicCombat(state, enemy, defenders); return; }
+  const options = connections[current.id] ?? [];
+  const target = byId(state, enemy.targetSectorId);
+  const nextId = target && options.includes(target.id)
+    ? target.id
+    : options.sort((a, b) => distance(byId(state, a)!, target ?? current) - distance(byId(state, b)!, target ?? current))[0];
+  if (!nextId) return;
+  enemy.sectorId = nextId;
+  const nextSector = byId(state, nextId)!;
+  if (nextSector.discovered && (nextSector.buildings.includes("watch") || state.intelligence >= 52)) enemy.observed = true;
+  if (nextSector.discovered) settleSectorControl(state, nextId);
+  if (enemy.observed) report(state, `${enemy.label} foi observada avançando para ${nextSector.label}.`);
 }
 
 export function advanceStrategicDay(state: ArmyStrategicState): ArmyStrategicState {
@@ -149,13 +291,32 @@ export function advanceStrategicDay(state: ArmyStrategicState): ArmyStrategicSta
   next.day++;
   next.command = 3;
   next.supply = Math.max(0, next.supply - 1);
+  refreshObservation(next);
+  [...next.enemies].forEach((enemy) => enemyStep(next, enemy));
+  if (next.convoy.status === "enroute") {
+    next.convoy.eta--;
+    if (next.convoy.eta <= 0) {
+      const danger = nearby(next, next.convoy.destinationId);
+      if (danger.length) {
+        next.convoy.status = "lost";
+        report(next, `Comboio perdido na rota: contato hostil impede a chegada à Estrada do moinho.`);
+      } else {
+        next.convoy.status = "delivered";
+        next.supply += next.convoy.cargo.supply;
+        next.materials += next.convoy.cargo.materials;
+        report(next, `Comboio chegou à Estrada do moinho: +${next.convoy.cargo.supply} suprimentos e +${next.convoy.cargo.materials} materiais.`);
+      }
+    } else report(next, `Comboio em marcha. ${next.convoy.eta} dia(s) para a Estrada do moinho.`);
+  }
   const exposed = next.sectors.filter((sector) => sector.discovered && sector.control !== "friendly" && !sector.buildings.includes("watch"));
   const pressured = exposed[(next.day * 3 + next.intelligence) % Math.max(1, exposed.length)];
   if (pressured) {
     pressured.threat = Math.min(5, pressured.threat + 1);
-    report(next, `Dia ${next.day} · Vigias relatam pressão crescente em ${pressured.label}. Ameaça ${pressured.threat}/5.`);
-  } else report(next, `Dia ${next.day} · Sem novo contato confirmado. A névoa continua escondendo setores não observados.`);
+    if (pressured.threat >= 5 && !next.formations.some((formation) => formation.sectorId === pressured.id && formation.strength > 0)) pressured.control = "hostile";
+    report(next, `Dia ${next.day} · Pressão inimiga cresce em ${pressured.label}. Ameaça ${pressured.threat}/5.`);
+  }
   next.formations.forEach((formation) => formation.readiness = Math.min(100, formation.readiness + (formation.sectorId === "cedar" ? 4 : 2)));
+  refreshObservation(next);
   return next;
 }
 
@@ -177,8 +338,23 @@ export function strategicPreparation(state: ArmyStrategicState): { resources: Pa
   };
 }
 
-export const isArmyStrategicState = (value: unknown): value is ArmyStrategicState => {
+export function upgradeArmyStrategicCampaign(value: StoredArmyStrategicState): ArmyStrategicState {
+  if (value.version === 2) return structuredClone(value);
+  const legacy = structuredClone(value);
+  return {
+    ...legacy,
+    version: 2,
+    enemies: initialEnemies(),
+    convoy: initialConvoy(),
+    reports: ["A edição Guerra Viva adicionou contatos inimigos e um comboio à operação Cedar.", ...legacy.reports].slice(0, 8),
+  };
+}
+
+export const isArmyStrategicState = (value: unknown): value is StoredArmyStrategicState => {
   if (!value || typeof value !== "object") return false;
-  const state = value as Partial<ArmyStrategicState>;
-  return state.version === 1 && Number.isInteger(state.day) && state.day! >= 1 && Number.isInteger(state.command) && state.command! >= 0 && state.command! <= 3 && Number.isFinite(state.materials) && Number.isFinite(state.supply) && Number.isFinite(state.intelligence) && typeof state.selectedSectorId === "string" && Array.isArray(state.sectors) && state.sectors.length >= 4 && state.sectors.every((sector) => typeof sector.id === "string" && Number.isFinite(sector.x) && Number.isFinite(sector.y) && typeof sector.discovered === "boolean" && Array.isArray(sector.buildings)) && Array.isArray(state.formations) && state.formations.every((formation) => typeof formation.id === "string" && typeof formation.sectorId === "string" && Number.isFinite(formation.strength)) && Array.isArray(state.reports) && state.reports.every((entry) => typeof entry === "string");
+  const state = value as Omit<Partial<ArmyStrategicState>, "version"> & { version?: number };
+  const validCore = (state.version === 1 || state.version === 2) && Number.isInteger(state.day) && state.day! >= 1 && Number.isInteger(state.command) && state.command! >= 0 && state.command! <= 3 && Number.isFinite(state.materials) && Number.isFinite(state.supply) && Number.isFinite(state.intelligence) && typeof state.selectedSectorId === "string" && Array.isArray(state.sectors) && state.sectors.length >= 4 && state.sectors.every((sector) => typeof sector.id === "string" && Number.isFinite(sector.x) && Number.isFinite(sector.y) && typeof sector.discovered === "boolean" && Array.isArray(sector.buildings)) && Array.isArray(state.formations) && state.formations.every((formation) => typeof formation.id === "string" && typeof formation.sectorId === "string" && Number.isFinite(formation.strength)) && Array.isArray(state.reports) && state.reports.every((entry) => typeof entry === "string");
+  if (!validCore) return false;
+  if (state.version === 1) return true;
+  return Array.isArray(state.enemies) && state.enemies.every((enemy) => typeof enemy.id === "string" && typeof enemy.sectorId === "string" && typeof enemy.targetSectorId === "string" && Number.isFinite(enemy.strength) && typeof enemy.observed === "boolean") && !!state.convoy && ["ready", "enroute", "delivered", "lost"].includes(state.convoy.status) && Number.isFinite(state.convoy.eta) && Number.isFinite(state.convoy.cargo?.supply) && Number.isFinite(state.convoy.cargo?.materials);
 };

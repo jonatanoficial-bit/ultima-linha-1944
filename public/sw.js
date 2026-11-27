@@ -1,4 +1,4 @@
-const CACHE = "ultima-linha-1944-v0.15";
+const CACHE = "ultima-linha-1944-v0.16";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icons/ultima-linha.svg", "./icons/ultima-linha-192.png", "./icons/ultima-linha-512.png"];
 
 self.addEventListener("install", (event) => {

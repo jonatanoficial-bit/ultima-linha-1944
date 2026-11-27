@@ -2,6 +2,7 @@ import type { ArmyStrategicState } from "../core/strategic-campaign";
 
 const terrainColor = { woodland: "#445f48", road: "#a69670", village: "#8b7b5d", ridge: "#6d7455", river: "#3f7481", field: "#7b845f" };
 const formationGlyph = { infantry: "♟", armor: "▰", artillery: "✦", recon: "◇", support: "✚" };
+const enemyGlyph = { patrol: "◆", armor: "▰", artillery: "✦" };
 
 /** A wide campaign theatre. It only renders confirmed data; fog hides all unobserved sectors. */
 export class StrategicMap {
@@ -16,7 +17,7 @@ export class StrategicMap {
     this.canvas.className = "strategic-canvas";
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute("role", "img");
-    this.canvas.setAttribute("aria-label", "Mapa estratégico de Cedar. Setores desconhecidos estão cobertos por névoa de guerra.");
+    this.canvas.setAttribute("aria-label", "Mapa estratégico de Cedar. Setores desconhecidos estão cobertos por névoa de guerra; contatos hostis confirmados e comboios aparecem na carta.");
     this.canvas.addEventListener("pointerup", (event) => this.pick(event));
     this.observer = new ResizeObserver(() => this.resize());
   }
@@ -86,7 +87,37 @@ export class StrategicMap {
       const x = (sector.x + .72 + (index % 2) * .38) * t, y = (sector.y - .52 + Math.floor(index / 2) * .42) * t;
       c.fillStyle = unit.readiness < 45 ? "#d6a475" : "#d9e3b4"; c.font = `bold ${Math.max(12, t * .55)}px Georgia`; c.textAlign = "center"; c.fillText(formationGlyph[unit.kind], x, y);
     }
+    for (const enemy of state.enemies.filter((entry) => entry.observed)) {
+      const sector = state.sectors.find((entry) => entry.id === enemy.sectorId);
+      const target = state.sectors.find((entry) => entry.id === enemy.targetSectorId);
+      if (!sector?.discovered) continue;
+      if (target?.discovered) {
+        c.save(); c.strokeStyle = "#e07f6f99"; c.lineWidth = Math.max(1, t * .08); c.setLineDash([t * .18, t * .14]); c.beginPath(); c.moveTo(sector.x * t, sector.y * t); c.lineTo(target.x * t, target.y * t); c.stroke(); c.restore();
+      }
+      const index = state.enemies.filter((entry) => entry.observed && entry.sectorId === enemy.sectorId).findIndex((entry) => entry.id === enemy.id);
+      const x = (sector.x - .66 - (index % 2) * .3) * t, y = (sector.y - .48 + Math.floor(index / 2) * .36) * t;
+      c.fillStyle = "#3a1715"; c.beginPath(); c.arc(x, y, t * .32, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = "#ed947b"; c.lineWidth = Math.max(1, t * .07); c.beginPath(); c.arc(x, y, t * .32, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = "#ffd2b8"; c.font = `bold ${Math.max(10, t * .4)}px Georgia`; c.textAlign = "center"; c.fillText(enemyGlyph[enemy.kind], x, y + t * .14);
+      c.fillStyle = "#f3b295"; c.font = `bold ${Math.max(7, t * .24)}px monospace`; c.fillText(String(enemy.strength), x, y + t * .65);
+    }
+    const convoyOrigin = state.sectors.find((entry) => entry.id === state.convoy.originId);
+    const convoyDestination = state.sectors.find((entry) => entry.id === state.convoy.destinationId);
+    if (convoyOrigin?.discovered && convoyDestination?.discovered && state.convoy.status !== "lost") {
+      const progress = state.convoy.status === "enroute" ? Math.max(.16, Math.min(.84, (2 - state.convoy.eta) / 2)) : state.convoy.status === "delivered" ? .84 : .16;
+      const x = (convoyOrigin.x + (convoyDestination.x - convoyOrigin.x) * progress) * t;
+      const y = (convoyOrigin.y + (convoyDestination.y - convoyOrigin.y) * progress + .58) * t;
+      c.fillStyle = "#2b2818"; c.fillRect(x - t * .25, y - t * .18, t * .5, t * .36);
+      c.strokeStyle = "#ebce78"; c.lineWidth = Math.max(1, t * .07); c.strokeRect(x - t * .25, y - t * .18, t * .5, t * .36);
+      c.fillStyle = "#f6dc8b"; c.font = `bold ${Math.max(8, t * .28)}px monospace`; c.textAlign = "center"; c.fillText("C", x, y + t * .1);
+    }
+    if (state.lastCombat?.day === state.day) {
+      const sector = state.sectors.find((entry) => entry.id === state.lastCombat?.sectorId);
+      if (sector?.discovered) {
+        c.strokeStyle = "#ffd27b"; c.lineWidth = Math.max(1, t * .08); c.beginPath(); c.arc(sector.x * t, sector.y * t, t * 1.04, 0, Math.PI * 2); c.stroke();
+      }
+    }
     c.restore();
-    c.fillStyle = "#eee3c0"; c.font = "10px monospace"; c.textAlign = "left"; c.fillText("TEATRO CEDAR · NÉVOA DE GUERRA · CLIQUE EM SETOR REVELADO", 16, this.height - 14);
+    c.fillStyle = "#eee3c0"; c.font = "10px monospace"; c.textAlign = "left"; c.fillText("TEATRO CEDAR · VERMELHO = HOSTIL · C = COMBOIO · CLIQUE EM SETOR REVELADO", 16, this.height - 14);
   }
 }

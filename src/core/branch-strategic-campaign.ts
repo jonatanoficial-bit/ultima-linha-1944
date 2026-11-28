@@ -271,9 +271,28 @@ function enemyStep(state: BranchStrategicState, enemy: BranchStrategicEnemy) {
   if (nextSector.discovered) settleControl(state, nextId);
   if (enemy.observed) report(state, `${enemy.label} foi observado avançando para ${nextSector.label}.`);
 }
+function reinforceBranchFront(state: BranchStrategicState) {
+  if (state.day % 3 !== 0 || state.enemies.length >= 2) return;
+  const air = state.branch === "air";
+  const sector = byId(state, air ? (state.day % 2 ? "cloud-bank" : "northmere-coast") : (state.day % 2 ? "glass-bay" : "ember-reef"));
+  if (!sector) return;
+  const kind: BranchEnemyKind = air ? (state.day % 2 ? "raider" : "flak") : (state.day % 2 ? "hostile-sub" : "shore");
+  const enemy: BranchStrategicEnemy = {
+    id: `reserve-${state.branch}-${state.day}`,
+    label: air ? (kind === "flak" ? "Bateria de reforço" : "Contato de perseguição") : (kind === "shore" ? "Bateria de margem" : "Sombra submersa"),
+    kind,
+    sectorId: sector.id,
+    targetSectorId: air ? "gray-corridor" : "wind-channel",
+    strength: kind === "hostile-sub" ? 3 : 2,
+    observed: sector.discovered && (hasObservation(state, sector) || state.intelligence >= 52),
+  };
+  state.enemies.push(enemy);
+  report(state, `${enemy.label} entrou no teatro além de ${sector.label}. ${enemy.observed ? "Contato confirmado." : "A neblina ainda encobre a aproximação."}`);
+}
 export function advanceBranchDay(state: BranchStrategicState): BranchStrategicState {
   const next = clone(state); next.day++; next.command = 3; next.supply = Math.max(0, next.supply - 1); refreshObservation(next);
   [...next.enemies].forEach((enemy) => enemyStep(next, enemy));
+  reinforceBranchFront(next);
   if (next.convoy.status === "enroute") {
     next.convoy.eta--;
     if (next.convoy.eta <= 0) {

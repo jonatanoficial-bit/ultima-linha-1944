@@ -286,6 +286,24 @@ function enemyStep(state: ArmyStrategicState, enemy: ArmyStrategicEnemy) {
   if (enemy.observed) report(state, `${enemy.label} foi observada avançando para ${nextSector.label}.`);
 }
 
+function reinforceStrategicFront(state: ArmyStrategicState) {
+  if (state.day % 3 !== 0 || state.enemies.length >= 2) return;
+  const sector = byId(state, state.day % 2 ? "cedar-wood" : "st-anne");
+  if (!sector) return;
+  const kind: ArmyEnemyKind = state.day % 2 ? "artillery" : "armor";
+  const enemy: ArmyStrategicEnemy = {
+    id: `reserve-cedar-${state.day}`,
+    label: kind === "armor" ? "Reserva blindada" : "Bateria de reforço",
+    kind,
+    sectorId: sector.id,
+    targetSectorId: "mill-road",
+    strength: kind === "armor" ? 3 : 2,
+    observed: sector.discovered && (sector.buildings.includes("watch") || state.intelligence >= 52),
+  };
+  state.enemies.push(enemy);
+  report(state, `${enemy.label} entrou no teatro além de ${sector.label}. ${enemy.observed ? "Contato confirmado." : "A neblina ainda encobre a aproximação."}`);
+}
+
 export function advanceStrategicDay(state: ArmyStrategicState): ArmyStrategicState {
   const next = clone(state);
   next.day++;
@@ -293,6 +311,7 @@ export function advanceStrategicDay(state: ArmyStrategicState): ArmyStrategicSta
   next.supply = Math.max(0, next.supply - 1);
   refreshObservation(next);
   [...next.enemies].forEach((enemy) => enemyStep(next, enemy));
+  reinforceStrategicFront(next);
   if (next.convoy.status === "enroute") {
     next.convoy.eta--;
     if (next.convoy.eta <= 0) {

@@ -7,6 +7,7 @@ import type {
 import { createCommandProfile, emptyCareerMemory, PROFILE_SCHEMA } from "./progression";
 import { isArmyStrategicState, upgradeArmyStrategicCampaign } from "./strategic-campaign";
 import { isBranchStrategicState } from "./branch-strategic-campaign";
+import { isStrategicCampaignState } from "./strategic-directives";
 
 export const PROFILE_KEY = "ultima-linha-1944/command-profile/v1";
 
@@ -83,7 +84,7 @@ export function decodeCommandProfile(raw: string | null): CommandProfile {
   try {
     const candidate = JSON.parse(raw) as Partial<CommandProfile> & { reputation?: unknown; xp?: unknown };
     if (
-      !["1.0.0", "1.1.0", "1.2.0", PROFILE_SCHEMA].includes(candidate.schemaVersion as string) ||
+      !["1.0.0", "1.1.0", "1.2.0", "1.3.0", PROFILE_SCHEMA].includes(candidate.schemaVersion as string) ||
       !Array.isArray(candidate.unlockedSupportIds) ||
       !candidate.unlockedSupportIds.every(isSupportId) ||
       !candidate.deployedSupportByBranch ||
@@ -110,6 +111,11 @@ export function decodeCommandProfile(raw: string | null): CommandProfile {
       : {} as CommandProfile["strategicTheaters"];
     if (isBranchStrategicState(candidate.strategicTheaters?.air) && candidate.strategicTheaters?.air.branch === "air") strategicTheaters.air = candidate.strategicTheaters.air;
     if (isBranchStrategicState(candidate.strategicTheaters?.navy) && candidate.strategicTheaters?.navy.branch === "navy") strategicTheaters.navy = candidate.strategicTheaters.navy;
+    const strategicCampaigns = {} as CommandProfile["strategicCampaigns"];
+    branches.forEach((branch) => {
+      const campaign = candidate.strategicCampaigns?.[branch];
+      if (isStrategicCampaignState(campaign) && campaign.branch === branch) strategicCampaigns[branch] = campaign;
+    });
     return {
       schemaVersion: PROFILE_SCHEMA,
       unlockedSupportIds: [...new Set(candidate.unlockedSupportIds)],
@@ -117,6 +123,7 @@ export function decodeCommandProfile(raw: string | null): CommandProfile {
       settledSeeds: candidate.settledSeeds.filter((seed) => typeof seed === "string").slice(-60),
       campaigns,
       strategicTheaters,
+      strategicCampaigns,
     };
   } catch {
     return createCommandProfile();

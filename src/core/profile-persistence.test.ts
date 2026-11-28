@@ -4,6 +4,7 @@ import { decodeCommandProfile, encodeCommandProfile } from "./profile-persistenc
 import { supportById } from "../content/supports";
 import { createArmyStrategicCampaign } from "./strategic-campaign";
 import { createBranchStrategicCampaign } from "./branch-strategic-campaign";
+import { advanceStrategicCampaign, createStrategicCampaignState } from "./strategic-directives";
 
 describe("command profile persistence", () => {
   it("round-trips a requisition selected for its campaign", () => {
@@ -50,7 +51,7 @@ describe("command profile persistence", () => {
       },
     };
     const migrated = decodeCommandProfile(JSON.stringify(legacy));
-    expect(migrated.schemaVersion).toBe("1.3.0");
+    expect(migrated.schemaVersion).toBe("1.4.0");
     expect(migrated.campaigns.army?.memory).toMatchObject({
       xp: 122,
       reputationCommand: 67,
@@ -76,5 +77,13 @@ describe("command profile persistence", () => {
     expect(restored.strategicTheaters.air?.branch).toBe("air");
     expect(restored.strategicTheaters.navy?.branch).toBe("navy");
     expect(restored.strategicTheaters.navy?.formations).toHaveLength(4);
+  });
+
+  it("round-trips the pending command directive for a strategic front", () => {
+    const airCampaign = advanceStrategicCampaign(createStrategicCampaignState("air"), 2);
+    const profile = { ...createCommandProfile(), strategicCampaigns: { air: airCampaign } };
+    const restored = decodeCommandProfile(encodeCommandProfile(profile));
+    expect(restored.strategicCampaigns.air?.pendingDirectiveId).toBe(airCampaign.pendingDirectiveId);
+    expect(restored.strategicCampaigns.air?.daysHeld).toBe(2);
   });
 });

@@ -95,6 +95,14 @@ import {
   type BranchStrategicState,
   type StrategicBranch,
 } from "../core/branch-strategic-campaign";
+import {
+  advanceStrategicCampaign,
+  createStrategicCampaignState,
+  pendingDirective,
+  resolveStrategicDirective,
+  type StrategicCampaignState,
+  type StrategicFront,
+} from "../core/strategic-directives";
 import { StrategicMap } from "../game/strategic-map";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -295,6 +303,16 @@ function saveBranchTheatre(theatre: BranchStrategicState) {
   commandProfile = {
     ...commandProfile,
     strategicTheaters: { ...commandProfile.strategicTheaters, [theatre.branch]: theatre },
+  };
+  saveCommandProfile();
+}
+function strategicCampaign(branch: StrategicFront): StrategicCampaignState {
+  return commandProfile.strategicCampaigns[branch] ?? createStrategicCampaignState(branch);
+}
+function saveStrategicCampaign(campaign: StrategicCampaignState) {
+  commandProfile = {
+    ...commandProfile,
+    strategicCampaigns: { ...commandProfile.strategicCampaigns, [campaign.branch]: campaign },
   };
   saveCommandProfile();
 }
@@ -610,6 +628,23 @@ function renderCinematic() {
 }
 const strategicKindLabel = { infantry: "Infantaria", armor: "Blindado", artillery: "Artilharia", recon: "Reconhecimento", support: "Apoio" };
 const strategicKindGlyph = { infantry: "♟", armor: "▰", artillery: "✦", recon: "◇", support: "✚" };
+function strategicContinuityMarkup(branch: StrategicFront) {
+  const campaign = strategicCampaign(branch), directive = pendingDirective(campaign);
+  return `<section class="strategic-continuity" aria-label="Estado da campanha longa"><article><span>SEMANA</span><strong>${String(campaign.week).padStart(2, "0")}</strong><small>${campaign.daysHeld} dias sob comando</small></article><article><span>CONFIANÇA</span><strong>${campaign.commandTrust}%</strong><small>cadeia de comando</small></article><article><span>ÍMPETO</span><strong>${campaign.momentum}%</strong><small>${campaign.lastDecision ? esc(campaign.lastDecision) : "aguardando decisão"}</small></article><article class="${directive ? "calling" : ""}"><span>DIRETRIZ</span><strong>${directive ? "CHAMADA" : "SEM CHAMADA"}</strong><small>${directive ? esc(directive.sender) : "próxima a cada dois dias"}</small>${directive ? btn("strategic-directive", "Atender chamada", "quiet") : ""}</article></section>`;
+}
+function strategicDirectiveModal() {
+  const campaign = strategicCampaign(campaignBranch), directive = pendingDirective(campaign);
+  if (!directive) {
+    modal("Rede de comando", "<p class=quartermaster-lead>Nenhuma diretriz pendente. Ao encerrar ciclos estratégicos, o QG poderá solicitar uma decisão com consequências persistentes.</p>", btn("close", "Voltar", "primary"));
+    return;
+  }
+  modal(
+    directive.title,
+    `<p class="eyebrow">${esc(directive.sender)} · DIRETRIZ DE CAMPANHA</p><p class="dialogue">${esc(directive.briefing)}</p><p class="memory-reaction">Esta chamada pertence ao teatro ficcional e não libera uma missão adicional.</p><div class="decision-list">${directive.choices.map((choice) => btn("strategic-directive-choice", `<strong>${esc(choice.label)}</strong><span>${esc(choice.description)}</span><small>Confiança ${choice.effect.trust >= 0 ? "+" : ""}${choice.effect.trust} · Ímpeto ${choice.effect.momentum >= 0 ? "+" : ""}${choice.effect.momentum}</small>`, "decision", `data-id="${choice.id}"`)).join("")}</div>`,
+    btn("close", "Retornar ao mapa", "quiet"),
+    "directive",
+  );
+}
 function renderCampaign() {
   if (campaignBranch !== "army") { renderBranchCampaign(); return; }
   const theatre = armyTheatre();
@@ -630,6 +665,7 @@ function renderCampaign() {
   }).join("");
   app.innerHTML = `<main class="strategic-campaign" aria-label="Campanha estratégica Cedar">
     <header class="strategic-header"><div><span class="eyebrow">EXÉRCITO / CAMPANHA PERSISTENTE · TEATRO FICCIONAL</span><h1>CEDAR / DIA ${String(theatre.day).padStart(2, "0")}</h1><p>Explore, concentre suas formações e prepare a única operação tática publicada. Setores sem missão autoral permanecem como reconhecimento, nunca como capítulos inventados.</p></div><div class="strategic-header-actions">${btn("campaign-back", "Menu principal", "quiet")}${btn("campaign-advance", "Encerrar dia", "primary")}</div></header>
+    ${strategicContinuityMarkup("army")}
     <section class="strategic-resources" aria-label="Recursos do teatro"><article><span>COMANDO</span><strong>${theatre.command}/3</strong></article><article><span>MATERIAIS</span><strong>${theatre.materials}</strong></article><article><span>SUPRIMENTOS</span><strong>${theatre.supply}</strong></article><article><span>INFORMAÇÃO</span><strong>${theatre.intelligence}%</strong></article><article class="strategic-alert"><span>CONTATOS</span><strong>${contacts.length}</strong></article><article><span>COMBOIO</span><strong>${convoyLabel}</strong></article></section>
     <div class="strategic-layout"><aside class="strategic-roster"><span class="section-label">FORMAÇÕES DO TEATRO</span>${theatre.formations.map((entry) => {
       const at = theatre.sectors.find((candidate) => candidate.id === entry.sectorId)!;
@@ -665,6 +701,7 @@ function renderBranchCampaign() {
   const legend = theatre.branch === "air" ? "▲ CAÇA · ✈ BOMBARDEIO · ◇ TRANSPORTE · ◆ HOSTIL · C LOGÍSTICA" : "⚓ ESCOLTA · ◒ SUBMERSO · ▰ TELA · ◆ HOSTIL · C LOGÍSTICA";
   app.innerHTML = `<main class="strategic-campaign branch-strategic-${theatre.branch}" aria-label="Campanha estratégica ${meta.title}">
     <header class="strategic-header"><div><span class="eyebrow">${meta.eyebrow}</span><h1>${meta.title} / DIA ${String(theatre.day).padStart(2, "0")}</h1><p>${meta.description}</p></div><div class="strategic-header-actions">${btn("campaign-back", "Menu principal", "quiet")}${btn("branch-advance", "Encerrar dia", "primary")}</div></header>
+    ${strategicContinuityMarkup(theatre.branch)}
     <section class="strategic-resources" aria-label="Recursos do teatro"><article><span>COMANDO</span><strong>${theatre.command}/3</strong></article><article><span>MATERIAIS</span><strong>${theatre.materials}</strong></article><article><span>SUPRIMENTOS</span><strong>${theatre.supply}</strong></article><article><span>INFORMAÇÃO</span><strong>${theatre.intelligence}%</strong></article><article class="strategic-alert"><span>CONTATOS</span><strong>${contacts.length}</strong></article><article><span>${meta.logistics}</span><strong>${convoyLabel}</strong></article></section>
     <div class="strategic-layout"><aside class="strategic-roster"><span class="section-label">FORMAÇÕES DO TEATRO</span>${theatre.formations.map((entry) => { const at = theatre.sectors.find((candidate) => candidate.id === entry.sectorId)!; return btn("branch-unit", `<span class="strategic-unit-symbol ${entry.kind}">${branchKindGlyph[entry.kind]}</span><span><strong>${esc(entry.label)}</strong><small>${branchKindLabel[entry.kind]} · ${entry.strength} capazes</small><small>${esc(at.label)} · prontidão ${entry.readiness}%</small></span>`, entry.id === formation.id ? "strategic-unit active" : "strategic-unit", `data-id="${entry.id}"`); }).join("")}<div class="strategic-roster-note"><span class="eyebrow">LEITURA TÁTICA</span><p>${meta.rosterNote}</p></div></aside>
     <section class="strategic-map-column"><div class="strategic-map-toolbar"><span>◈ CARTA OPERACIONAL · ${theatre.sectors.filter((entry) => entry.discovered).length}/${theatre.sectors.length} SETORES REVELADOS</span><small>${meta.mapNote}</small></div><div id="strategic-map" class="strategic-map-shell"></div><div class="strategic-map-legend"><span>${legend}</span><span>⌖ PREPARAÇÃO</span></div><div class="strategic-reports"><span class="section-label">ÚLTIMOS SINAIS</span>${theatre.reports.slice(0, 3).map((entry) => `<p>${esc(entry)}</p>`).join("")}</div></section>
@@ -684,7 +721,7 @@ function render() {
   );
   if (screen === "campaign") { renderCampaign(); return; }
   if (screen === "menu") {
-    app.innerHTML = `<main class="title-screen"><div class="brandline">VALE GAMES <span>DRAMA TÁTICO · 1944</span></div><section class="title-content"><p class="eyebrow">QUANDO O COMANDO CAI, A RESPONSABILIDADE FICA.</p><h1>ÚLTIMA<br>LINHA<span>1944</span></h1><nav class="branch-picker" aria-label="Carreira">${missions.map((m) => btn("branch", branchName[m.campaignId], m.id === mission.id ? "active" : "", `data-id="${m.id}" aria-pressed="${m.id === mission.id}"`)).join("")}</nav><p class="campaign-title">${mission.operation!.title}</p><p class="campaign-summary">${esc(mission.operationalGoal)}</p><div class="title-actions">${hasSave() ? btn("continue", "Continuar carreira", "primary") : ""}${hasSave("single") ? btn("continue-single", "Retomar missão avulsa") : ""}${btn("new", hasSave() ? "Nova carreira" : "Assumir o comando", hasSave() ? "" : "primary")}${btn("single", "Missão avulsa · sem progresso")}${btn("dossier", "Dossiê de carreira")}${btn("quartermaster", "Apoio do QG")}${btn("archive", "Arquivo de guerra")}${btn("guide", "Como comandar")}${btn("settings", "Acessibilidade")}</div></section><aside class="mission-stamp"><span class="eyebrow">ORDENS SELADAS · ${mission.id.split("_")[0].toUpperCase()}</span><strong>${esc(mission.operation!.commander)}</strong><span>${esc(mission.operation!.rank)}</span><p>${esc(mission.subtitle)}</p>${activeSupportFor() ? `<p class="assigned-support">QG designado · ${esc(activeSupportFor()!.title)}</p>` : ""}</aside><footer class="title-footer"><span>Campanhas locais · 5 registros manuais por frente</span><span>EDIÇÃO 0.17 / TRÊS FRENTES</span></footer>${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}</main>`;
+    app.innerHTML = `<main class="title-screen"><div class="brandline">VALE GAMES <span>DRAMA TÁTICO · 1944</span></div><section class="title-content"><p class="eyebrow">QUANDO O COMANDO CAI, A RESPONSABILIDADE FICA.</p><h1>ÚLTIMA<br>LINHA<span>1944</span></h1><nav class="branch-picker" aria-label="Carreira">${missions.map((m) => btn("branch", branchName[m.campaignId], m.id === mission.id ? "active" : "", `data-id="${m.id}" aria-pressed="${m.id === mission.id}"`)).join("")}</nav><p class="campaign-title">${mission.operation!.title}</p><p class="campaign-summary">${esc(mission.operationalGoal)}</p><div class="title-actions">${hasSave() ? btn("continue", "Continuar carreira", "primary") : ""}${hasSave("single") ? btn("continue-single", "Retomar missão avulsa") : ""}${btn("new", hasSave() ? "Nova carreira" : "Assumir o comando", hasSave() ? "" : "primary")}${btn("single", "Missão avulsa · sem progresso")}${btn("dossier", "Dossiê de carreira")}${btn("quartermaster", "Apoio do QG")}${btn("archive", "Arquivo de guerra")}${btn("guide", "Como comandar")}${btn("settings", "Acessibilidade")}</div></section><aside class="mission-stamp"><span class="eyebrow">ORDENS SELADAS · ${mission.id.split("_")[0].toUpperCase()}</span><strong>${esc(mission.operation!.commander)}</strong><span>${esc(mission.operation!.rank)}</span><p>${esc(mission.subtitle)}</p>${activeSupportFor() ? `<p class="assigned-support">QG designado · ${esc(activeSupportFor()!.title)}</p>` : ""}</aside><footer class="title-footer"><span>Campanhas locais · 5 registros manuais por frente</span><span>EDIÇÃO 0.18 / CAMPANHA VIVA</span></footer>${notice ? `<div class="toast" role="status">${esc(notice)}</div>` : ""}</main>`;
     app
       .querySelector(".title-actions")!
       .insertAdjacentHTML(
@@ -1091,6 +1128,7 @@ app.addEventListener("click", async (e) => {
       campaignSelectedFormation = theatre.formations[0]?.id ?? "able";
       if (!commandProfile.strategicTheaters[campaignBranch]) saveBranchTheatre(theatre);
     }
+    if (!commandProfile.strategicCampaigns[campaignBranch]) saveStrategicCampaign(strategicCampaign(campaignBranch));
     screen = "campaign";
     notice = "O teatro salva cada ordem neste dispositivo. Setores sem operação publicada continuam em reconhecimento estratégico.";
     render();
@@ -1099,6 +1137,24 @@ app.addEventListener("click", async (e) => {
   if (action === "campaign-back") {
     screen = "menu";
     notice = campaignBranch === "army" ? "Teatro Cedar preservado. As construções serão consideradas ao iniciar uma carreira do Exército." : `${branchTheatreMeta[campaignBranch].title} preservado. Preparações serão consideradas ao iniciar a carreira desta frente.`;
+    render();
+    return;
+  }
+  if (action === "strategic-directive") {
+    strategicDirectiveModal();
+    return;
+  }
+  if (action === "strategic-directive-choice") {
+    const campaign = strategicCampaign(campaignBranch);
+    if (campaignBranch === "army") {
+      const result = resolveStrategicDirective(campaign, armyTheatre(), id!);
+      if (result.accepted) { saveArmyTheatre(result.theater); saveStrategicCampaign(result.campaign); closeModal(); notice = `Diretriz registrada: ${result.campaign.lastDecision}.`; }
+      else notice = result.reason ?? "Diretriz indisponível.";
+    } else {
+      const result = resolveStrategicDirective(campaign, branchTheatre(campaignBranch), id!);
+      if (result.accepted) { saveBranchTheatre(result.theater); saveStrategicCampaign(result.campaign); closeModal(); notice = `Diretriz registrada: ${result.campaign.lastDecision}.`; }
+      else notice = result.reason ?? "Diretriz indisponível.";
+    }
     render();
     return;
   }
@@ -1151,8 +1207,11 @@ app.addEventListener("click", async (e) => {
     return;
   }
   if (action === "campaign-advance") {
-    saveArmyTheatre(advanceStrategicDay(armyTheatre()));
-    notice = "O dia avançou. Ameaças e prontidão foram atualizadas.";
+    const next = advanceStrategicDay(armyTheatre());
+    saveArmyTheatre(next);
+    const campaign = advanceStrategicCampaign(strategicCampaign("army"), next.day);
+    saveStrategicCampaign(campaign);
+    notice = pendingDirective(campaign) ? "O dia avançou. Uma chamada do QG aguarda sua decisão." : "O dia avançou. Ameaças e prontidão foram atualizadas.";
     render();
     return;
   }
@@ -1204,8 +1263,11 @@ app.addEventListener("click", async (e) => {
     return;
   }
   if (action === "branch-advance") {
-    saveBranchTheatre(advanceBranchDay(branchTheatre(campaignBranch as StrategicBranch)));
-    notice = "O dia avançou. Contatos, rota e prontidão foram atualizados.";
+    const next = advanceBranchDay(branchTheatre(campaignBranch as StrategicBranch));
+    saveBranchTheatre(next);
+    const campaign = advanceStrategicCampaign(strategicCampaign(campaignBranch), next.day);
+    saveStrategicCampaign(campaign);
+    notice = pendingDirective(campaign) ? "O dia avançou. Uma chamada de comando aguarda sua decisão." : "O dia avançou. Contatos, rota e prontidão foram atualizados.";
     render();
     return;
   }

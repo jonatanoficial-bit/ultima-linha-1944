@@ -5,6 +5,7 @@ import type {
 } from "./operations-types";
 import type { ArmyStrategicState } from "./strategic-campaign";
 import type { BranchStrategicState } from "./branch-strategic-campaign";
+import type { StrategicCampaignState } from "./strategic-directives";
 export type BranchId = "army" | "air" | "navy" | "lab";
 export type GamePhase = "playing" | "ended";
 /** Career records are intentionally separate from a consequence-free standalone run. */
@@ -139,12 +140,13 @@ export interface CampaignRecord {
 
 /** Persistent, browser-local commander progression. No account or network is required. */
 export interface CommandProfile {
-  schemaVersion: "1.3.0";
+  schemaVersion: "1.4.0";
   unlockedSupportIds: SupportId[];
   deployedSupportByBranch: Partial<Record<Exclude<BranchId, "lab">, SupportId>>;
   settledSeeds: string[];
   campaigns: Partial<Record<Exclude<BranchId, "lab">, CampaignRecord>>;
   strategicTheaters: { army?: ArmyStrategicState; air?: BranchStrategicState; navy?: BranchStrategicState };
+  strategicCampaigns: Partial<Record<Exclude<BranchId, "lab">, StrategicCampaignState>>;
 }
 
 export interface IntroChoice {

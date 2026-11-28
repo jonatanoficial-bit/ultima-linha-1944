@@ -7,7 +7,7 @@ import type {
 } from "./contracts";
 import { objectiveStatuses } from "./operations-engine";
 
-export const PROFILE_SCHEMA = "1.3.0" as const;
+export const PROFILE_SCHEMA = "1.4.0" as const;
 
 const clamp = (value: number) => Math.max(0, Math.min(100, Math.round(value)));
 
@@ -43,6 +43,7 @@ export const createCommandProfile = (): CommandProfile => ({
   settledSeeds: [],
   campaigns: {},
   strategicTheaters: {},
+  strategicCampaigns: {},
 });
 
 /** Competence is an internal assessment, never a historical promotion. */
